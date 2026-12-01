@@ -1,0 +1,347 @@
+const std = @import("std");
+const SDL3 = @import("SDL3.zig");
+const SDL_ttf = @import("SDL3_ttf.zig");
+
+pub const Color = SDL3.SDL_Color;
+pub const Theme = struct {
+    accentLight: Color,
+    accentDark: Color,
+    accentXtra: Color,
+
+    background: Color,
+    textColor: Color,
+};
+
+var window: ?*SDL3.SDL_Window = null;
+var renderer: ?*SDL3.SDL_Renderer = null;
+var textEngine: ?*SDL_ttf.TTF_TextEngine = null;
+var font: ?*SDL_ttf.TTF_Font = null;
+var allocator: std.mem.Allocator = undefined;
+var accentTheme3: Theme = undefined;
+pub fn init(Allocator: std.mem.Allocator, AccentTheme: Theme) void {
+    allocator = Allocator;
+    accentTheme3 = AccentTheme;
+    std.debug.print("🥥\n", .{}); //the fucking thing wont work unless i print this. i dont know why. but the tf2 gods have a mark on me.
+    //window shhhittt
+    if (!SDL3.SDL_Init(SDL3.SDL_INIT_VIDEO)) {
+        std.debug.print("RTsim: SDL_Init failed: {s}\n",.{SDL3.SDL_GetError()});
+        return;
+    }
+    window = SDL3.SDL_CreateWindow("Rutxeon: Empty", 1280, 720, SDL3.SDL_WINDOW_RESIZABLE);
+    if (window == null) {
+        std.debug.print("RTsim: SDL_CreateWindow failed: {s}\n", .{SDL3.SDL_GetError()});
+        SDL3.SDL_Quit();
+        return;
+    }
+    if (!SDL3.SDL_SetWindowAspectRatio(window,1.8,2)) {
+        std.debug.print("RTsim: Aspect ratio restriction failed: {s}\n",.{SDL3.SDL_GetError()});
+    }
+    renderer = SDL3.SDL_CreateRenderer(window, null);
+
+    if (renderer == null) {
+        std.debug.print("RTsim: Renderer creation failed: {s}\n", .{SDL3.SDL_GetError()});
+        SDL3.SDL_DestroyWindow(window);
+        window = null;
+        SDL3.SDL_Quit();
+        return;
+    }
+    if (!SDL3.SDL_SetRenderLogicalPresentation(renderer,2560,1440,SDL3.SDL_LOGICAL_PRESENTATION_OVERSCAN)) {
+        std.debug.print("RTsim: Logical presentation failed: {s}\n", .{SDL3.SDL_GetError()});
+    }
+    if (!SDL3.SDL_SetRenderVSync(renderer, 1)) {
+        std.debug.print("RTsim: VSync unavailable: {s}\n", .{SDL3.SDL_GetError()});
+    } else {
+        std.debug.print("RTsim: VSync enabled! :3\n", .{});
+    }
+    var vsync: c_int = 0;
+    if (SDL3.SDL_GetRenderVSync(renderer.?, &vsync)) {
+        std.debug.print("RTsim: VSync interval: {d}\n", .{vsync});
+    }
+
+    const icon = SDL3.SDL_LoadSurface("simsource/icon-RTxeon.png");
+    if (icon != null) {
+        _ = SDL3.SDL_SetWindowIcon(window, icon);
+        SDL3.SDL_DestroySurface(icon);
+    } else {
+        std.debug.print("RTsim: Icon loading failed: {s}\n", .{SDL3.SDL_GetError()});
+    }
+
+    //font shhiiittt
+    if (!SDL_ttf.TTF_Init()) {
+        std.debug.print("RTsim: SDL_ttf initialization failed: {s}\n", .{SDL3.SDL_GetError()});
+        return;
+    }
+    textEngine = SDL_ttf.TTF_CreateRendererTextEngine(renderer);
+    if (textEngine == null) {
+        std.debug.print("RTsim: SDL_ttf Text engine creation failed\n", .{});
+        return;
+    }
+    font = SDL_ttf.TTF_OpenFont("simsource/font.ttc", 32);
+    if (font == null) {
+        std.debug.print("RTsim: Font loading failed\n", .{});
+        return;
+    }
+    //_ = SDL_ttf.TTF_SetFontSizeDPI(font, 24, 72, 72);
+    std.debug.print("RTsim: Window created! :3\n", .{});
+}
+
+pub fn wndwAlive() bool {
+    var event: SDL3.SDL_Event = undefined;
+    while (SDL3.SDL_PollEvent(&event)) {
+        if (event.type == SDL3.SDL_EVENT_QUIT) {
+            return false;
+        }
+    }
+    return true;
+}
+
+pub fn render() void {
+    const ren = renderer orelse return;
+
+    _ = SDL3.SDL_SetRenderDrawColor(ren, accentTheme3.background.r, accentTheme3.background.g, accentTheme3.background.b, accentTheme3.background.a);
+        drawChamferedRect(ren, .{.x = 0, .y = 0,  .w =  300, .h = 200}, 30, .{ .a =  255, .r = 200});
+
+    _ = SDL3.SDL_RenderPresent(ren);
+    _ = SDL3.SDL_RenderClear(ren);
+}
+
+pub fn wndwKill() void {
+    memView3text.deinit(allocator);
+    if (font) |f| {
+        SDL_ttf.TTF_CloseFont(f);
+        font = null;
+    }
+    if (textEngine) |engine| {
+        SDL_ttf.TTF_DestroyRendererTextEngine(engine);
+        textEngine = null;
+    }
+    SDL_ttf.TTF_Quit();
+
+    if (renderer) |ren| {
+        SDL3.SDL_DestroyRenderer(ren);
+        renderer = null;
+    }
+
+    if (window) |wnd| {
+        SDL3.SDL_DestroyWindow(wnd);
+        window = null;
+    }
+    SDL3.SDL_Quit();
+}
+
+//SDL specific tools
+
+fn drawChamferedRect(ren: *SDL3.SDL_Renderer, rect: SDL3.SDL_FRect, corner: f32, color: SDL3.SDL_Color) void {
+    const x = rect.x;
+    const y = rect.y;
+    const r = rect.x + rect.w;
+    const b = rect.y + rect.h;
+    const c = @min(corner, @min(rect.w, rect.h) / 2);
+    const FColor: SDL3.SDL_FColor = .{
+        .a = @as(f32, @floatFromInt(color.a)) / 255.0,
+        .r = @as(f32, @floatFromInt(color.r)) / 255.0,
+        .g = @as(f32, @floatFromInt(color.g)) / 255.0,
+        .b = @as(f32, @floatFromInt(color.b)) / 255.0,
+    };
+    const vertices = [_]SDL3.SDL_Vertex{
+        .{ .position = .{ .x = x + c, .y = y }, .color = FColor }, // 0 top-left
+        .{ .position = .{ .x = r - c, .y = y }, .color = FColor }, // 1 top-right
+        .{ .position = .{ .x = r, .y = y + c }, .color = FColor }, // 2 right-top
+        .{ .position = .{ .x = r, .y = b - c }, .color = FColor }, // 3 right-bottom
+        .{ .position = .{ .x = r - c, .y = b }, .color = FColor }, // 4 bottom-right
+        .{ .position = .{ .x = x + c, .y = b }, .color = FColor }, // 5 bottom-left
+        .{ .position = .{ .x = x, .y = b - c }, .color = FColor }, // 6 left-bottom
+        .{ .position = .{ .x = x, .y = y + c }, .color = FColor }, // 7 left-top
+    };
+    const indices = [_]c_int{
+        0, 7, 5,
+        7, 6, 5,
+        0, 5, 4,
+        0, 1, 4,
+        1, 2, 4,
+        2, 3, 4,
+    };
+    _ = SDL3.SDL_RenderGeometry(ren, null, &vertices, vertices.len, &indices, indices.len);
+}
+
+pub fn drawText(x: f32, y: f32, text: []const u8, color: Color) void {
+    const engine = textEngine orelse return;
+    const f = font orelse return;
+    const sentinelText = allocator.dupeSentinel(u8, text, 0) catch unreachable; //stupid null terminated strings >:(
+    defer allocator.free(sentinelText);
+
+    const textObj = SDL_ttf.TTF_CreateText(engine, f, sentinelText, 0);
+    if (textObj == null) return;
+    defer SDL_ttf.TTF_DestroyText(textObj);
+
+    _ = SDL_ttf.TTF_SetTextColor(textObj, color.r, color.g, color.b, color.a);
+    _ = SDL_ttf.TTF_DrawRendererText(textObj, x, y);
+}
+
+//emulator specific calls below
+pub const vec2 = struct {x: f32 = 0, y: f32 = 0};
+
+pub const grid = struct {row: f32 = 0, col: f32 = 0};
+pub const pointlight = struct {addr: usize = 0, color: Color};
+pub const MemViewMemory = struct {
+    ryaddr: u24 = 0,
+    fyaddr: u24 = 0,
+    rytex: ?[]const u22 = null,
+    fytex: ?[]const u24 = null
+};
+var memView3text: std.ArrayList(u8) = .empty;
+pub fn memView(mem: MemViewMemory, pos0: vec2, pos1: vec2, Rygrid: grid, Fygrid: grid, Fybin: bool, Pointers: []const pointlight) !void {
+    const RyPresent = mem.rytex != null;
+    const FyPresent = mem.fytex != null;
+    if (!RyPresent and !FyPresent) @panic("'Bro why are you giving me this?' WNDW3 @ memView : Missing mem.");
+    defer memView3text.clearRetainingCapacity();
+
+    const modeFytex = FyPresent and !RyPresent;
+    const modeRytex = RyPresent and !FyPresent;
+    var focusedgrid: grid = undefined;
+    var focusedaddr: usize = 0;
+    var cellCount: usize = undefined;
+    if (modeFytex) {
+        focusedgrid = Fygrid;
+        focusedaddr = mem.fyaddr;
+        switch (Fybin) {
+            false => {
+                for (mem.fytex.?) |fytex| {
+                    {
+                        const formatted = try allocator.print("{X:0>6}", .{fytex});
+                        defer allocator.free(formatted);
+                        try memView3text.appendSlice(allocator, formatted);
+                    }
+                }
+                cellCount = memView3text.items.len / 6;
+            },
+            true => {
+                for (mem.fytex.?) |fytex| {
+                    {
+                        const formatted = try allocator.print("{b:0>24}", .{fytex});
+                        defer allocator.free(formatted);
+                        try memView3text.appendSlice(allocator, formatted);
+                    }
+                }
+                cellCount = memView3text.items.len / 24;
+            }
+        }
+    } else if (modeRytex) {
+        focusedgrid = Rygrid;
+        focusedaddr = mem.ryaddr;
+        for (mem.rytex.?) |rytex| {
+            {
+                const formatted = try allocator.print("{X:0>6}", .{rytex});
+                defer allocator.free(formatted);
+                try memView3text.appendSlice(allocator, formatted);
+            }
+        }
+        cellCount = memView3text.items.len / 6;
+    } else {
+        @panic("literally how did this go off?");
+    }
+    //dimentions.. and stuff
+    if (pos1.x <= pos0.x or pos1.y <= pos0.y or focusedgrid.col <= 0 or focusedgrid.row <= 0) {@panic("wtf is this.");} // remove this when everything is set up. as i only allow the origin in the top left.
+    const sectorX = pos1.x - pos0.x;
+    const sectorY = pos1.y - pos0.y;
+    const focusCwidth = (sectorX - (focusedgrid.col) * 5) / (focusedgrid.col+1); // 5 is our spacing.
+    const focusCheight = (sectorY - (focusedgrid.row-1) * 5) / focusedgrid.row;
+    var p0x = pos0.x;
+    var p0y = pos0.y;
+
+    // drawing stuff
+    const ren = renderer orelse return;
+
+    var addry: f32 = p0y;
+    for (0..@as(usize, @intFromFloat(focusedgrid.row))) |offset| {
+        const rect: SDL3.SDL_FRect = .{.x = p0x, .y = addry, .w = focusCwidth, .h = focusCheight};
+        drawChamferedRect(ren, rect, 10, accentTheme3.accentLight);
+        const hexaddr = try allocator.print("{X:0>6}", .{focusedaddr + offset * @as(usize, @intFromFloat(focusedgrid.col))});
+        defer allocator.free(hexaddr);
+
+        var textW: c_int = 0;
+        var textH: c_int = 0;
+        _ = SDL_ttf.TTF_GetStringSize(font, hexaddr.ptr, hexaddr.len, &textW, &textH);
+        const textX = rect.x + (rect.w - @as(f32, @floatFromInt(textW))) / 2;
+        const textY = rect.y + (rect.h - @as(f32, @floatFromInt(textH))) / 2;
+
+        drawText(textX, textY, hexaddr, accentTheme3.textColor);
+        addry += focusCheight + 5; //spacing
+    }
+    const returnp0x = p0x + focusCwidth + 5; // 5 is still the spacing lmao
+    p0x = returnp0x;
+    const charsPerCell: usize = if (modeFytex and Fybin) 24 else 6;
+    var charRange: usize = 0;
+    var currentCol: f32 = 0;
+    var currentRow: f32 = 0;
+    for (0..cellCount) |_| {
+        const rect: SDL3.SDL_FRect = .{.x = p0x, .y = p0y, .w = focusCwidth, .h = focusCheight};
+        var cellColor: Color = accentTheme3.accentDark;
+        var totalR: u64 = 0;
+        var totalG: u64 = 0;
+        var totalB: u64 = 0;
+        var totalA: u64 = 0;
+        for (Pointers) |illuminate| { //brrr pointer color blending
+            if (illuminate.addr == focusedaddr) {
+                const a: u64 = illuminate.color.a;
+
+                totalR += @as(u64, illuminate.color.r) * a;
+                totalG += @as(u64, illuminate.color.g) * a;
+                totalB += @as(u64, illuminate.color.b) * a;
+                totalA += a;
+            }
+        }
+        focusedaddr += 1;
+        if (totalA > 0) {
+            cellColor = .{
+                .r = @intCast(totalR / totalA),
+                .g = @intCast(totalG / totalA),
+                .b = @intCast(totalB / totalA),
+                .a = 255,
+            };
+        }
+        drawChamferedRect(ren, rect, 7, cellColor);
+        const value: []const u8 =  memView3text.items[charRange..charRange+charsPerCell];
+        charRange += charsPerCell;
+        var textW: c_int = 0;
+        var textH: c_int = 0;
+        _ = SDL_ttf.TTF_GetStringSize(font, value.ptr, value.len, &textW, &textH);
+        const textX = rect.x + (rect.w - @as(f32, @floatFromInt(textW))) / 2;
+        const textY = rect.y + (rect.h - @as(f32, @floatFromInt(textH))) / 2;
+        drawText(textX, textY, value, accentTheme3.textColor);
+        if (currentCol == focusedgrid.col-1) {
+            currentRow += 1;
+            p0x = returnp0x;
+            p0y += focusCheight + 5;
+            currentCol = 0;
+        } else {
+            currentCol += 1;
+            p0x += focusCwidth + 5;
+        }
+        if (currentRow == focusedgrid.row) break;
+    }
+}
+
+//remove this..... when... everything is a bit more solid.
+// var frameCount: u32 = 0;
+// var fps: u32 = 0;
+// var fpsTimer: u64 = 0;
+//
+// pub fn updateFPS() void {
+//     const now = SDL3.SDL_GetPerformanceCounter();
+//
+//     if (fpsTimer == 0) fpsTimer = now;
+//
+//     frameCount += 1;
+//
+//     const elapsed = now - fpsTimer;
+//     const frequency = SDL3.SDL_GetPerformanceFrequency();
+//
+//     if (elapsed >= frequency) {
+//         fps = frameCount;
+//         frameCount = 0;
+//         fpsTimer = now;
+//
+//         std.debug.print("RTsim: FPS: {d}\n", .{fps});
+//     }
+// }
