@@ -10,6 +10,4 @@ Execution binaries should be formatted in VX48. Padding Required.
 
 
 If you want to compile this you need to link it to raylib. 
-this is the build arguments i used (in the main directory):
-
-zig build-exe RTneon.zig -LAssets -lraylib -lc
+use Build.sh to... build it! :3
