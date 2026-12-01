@@ -4,33 +4,32 @@ const dir = std.Io.Dir;
 const zd = dir.cwd();
 const debugprint = true;
 
-const rl = @cImport({
-    @cInclude("raylib.h");
-});
+const rl = @import("raylib.zig");
 
 var global_font: rl.Font = undefined;
 
 //core construction:
 var EMthreads: [6]ThreadUnit = undefined;
 const unitflags = struct {
-    E: bool = false,
     G: bool = false,
+    E: bool = false,
     L: bool = false,
-    C: bool = false,
     O: bool = false,
+    C: bool = false,
 };
 const ThreadUnit = struct {
     COval: u10 = 0,
     COregion: u2 = 0b11,
+    COregionold: u2 = 0,
     COaddr: u10 = 0b1111110000,
     COfocus: bool = false, // false = MECO, true = VMEC
     TMUReturnhandle: u10 =  0,
     VRTXpointer: u4 = 0,
     VXID: u5 = 0,
-    VRTX: [12]EMSTRUCTION = [_]EMSTRUCTION{.{.r = 0b10000, .t = 0}} ** 12,
-    CACHE: [16]u10 = [_]u10{0} ** 16,
-    XPKT: [8]u10 = [_]u10{0} ** 8,
-    VARS: [16]u10 = [_]u10{0} ** 16,
+    VRTX: [12]EMSTRUCTION = @splat(.{ .r = 0b10000, .t = 0 }),
+    CACHE: [16]u10 = @splat(0),
+    XPKT: [8]u10 = @splat(0),
+    VARS: [16]u10 = @splat(0),
     VARaddr: u4 = 0,
     UNITCONF: u8 = 0,
     FLAGS: unitflags = .{},
@@ -57,6 +56,11 @@ fn EMresetunits() void {
     }
 }
 // gui vars
+const uisizewf: f32 = 1920;
+const uisizehf: f32 = 1080;
+const uisizewi: i32 = 1920;
+const uisizehi: i32 = 1080;
+
 var monh: i32 = 0;
 var monw: i32 = 0;
 var currenttab: i32 = 0;
@@ -65,15 +69,14 @@ var livescrnsizew: i32 = 0;
 var livescrnsizeh: i32 = 0;
 var livescrnsizehf: f32 = 0;
 var livescrnsizewf: f32 = 0;
-var logs: [12][64]u8 = .{.{0} ** 64} ** 12;
+var logs: [12][64]u8 = @splat(@splat(0));
 var logsheader: usize = 0;
 // emulator vars
-//var vxbootraw: [128]u12 = undefined;
-var yield_flags: [16]bool = .{false}**16;
-var Storage: [1024]u10 = .{0} ** 1024;
-var RMEMbank1: [1024]u10 = .{0} ** 1024;
-var RMEMbank2: [992]u10 = .{0} ** 992;
-var VMEM: [1024]u10 = .{0} ** 1024;
+var yield_flags: [16]bool = @splat(false);
+var Storage: [1024]u10 = @splat(0);
+var RMEMbank1: [1024]u10 =  @splat(0);
+var RMEMbank2: [992]u10 =  @splat(0);
+var VMEM: [1024]u10 =  @splat(0);
 var SimulatethisTU: usize = 0;
 var CyclesSimulated: usize = 0;
 var simulatelockbool: bool = false;
@@ -97,6 +100,7 @@ fn inity() void {
     rl.UnloadImage(icon);
     rl.SetTargetFPS(rl.GetMonitorRefreshRate(monitor));
     global_font = rl.LoadFontEx("/usr/share/fonts/TTF/FiraCodeNerdFontMono-SemiBold.ttf", 64, null, 0);
+
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -107,6 +111,8 @@ pub fn main(init: std.process.Init) !void {
     var RunMode: usize = 0;
     var runHz: usize = 1;
     var lastsecond: f64 = 0;
+    try BLOCKDEV1(IOobject, false);
+    defer BLOCKDEV1(IOobject, true) catch {};
     try FindrunVXBOOT(IOobject);
     while (!rl.WindowShouldClose()) {
         livescrnsizew = rl.GetScreenWidth();
@@ -128,7 +134,7 @@ pub fn main(init: std.process.Init) !void {
                 EMGUIRMEM();
             },
             3 => {
-               EMGUIRawTrace();
+               EMGUIports();
             },
             else => {},
         }
@@ -201,12 +207,12 @@ pub fn main(init: std.process.Init) !void {
                 false => {
                     if (simulationStopbool) {
                         EMresetunits();
+                        try BLOCKDEV1(IOobject, true);
                         try FindrunVXBOOT(IOobject);
-                        yield_flags = .{false}**16;
-                        Storage = .{0} ** 1024;
-                        RMEMbank1 = .{0} ** 1024;
-                        RMEMbank2 = .{0} ** 992;
-                        VMEM = .{0} ** 1024;
+                        yield_flags = @splat(false);
+                        RMEMbank1 = @splat(0);
+                        RMEMbank2 = @splat(0);
+                        VMEM = @splat(0);
                         SimulatethisTU = 0;
                         CyclesSimulated = 0;
                         simulatelockbool = false;
@@ -220,6 +226,10 @@ pub fn main(init: std.process.Init) !void {
         rl.DrawFPS(10, 10);
         rl.EndDrawing();
     }
+}
+
+fn EMinputHandle() void {
+
 }
 
 const STRUCTEMGUITABLE = struct {x: f32, y: f32, w: f32, h:f32,  input: []const u10, addr: usize = 0, row: usize, col: usize, vspace: f32 = 30, hspace: f32 = 70, fontsize: f32 = 32};
@@ -267,12 +277,12 @@ fn EMGUIcoreswitcher() void {
 }
 const STRUCTEMGUICORE = struct {x: f32, y: f32, core: *ThreadUnit};
 fn EMGUIcoredrawer(lock: STRUCTEMGUICORE) void {
-    var buf: [64]u8 = undefined;
-    var contentstext: []u8 = undefined;
+    var buf: [64:0]u8 = undefined;
+    var contentstext: [:0]u8 = undefined;
     const textoffset: f32 = lock.x + 15; //repetive use
     const lastibus = lock.core.EMPREVIOUSIBUSr;
-    const rect = rl.Rectangle{.x = lock.x, .y = lock.y, .height = livescrnsizehf-700, .width = livescrnsizewf-1350};
-    contentstext = std.fmt.bufPrintZ(buf[0..], "EON ID: {d}  -  VXID: {d}  @  {d}       ", .{lock.core.EMTUID, lock.core.VXID, lock.core.VRTXpointer}) catch unreachable;
+    const rect = rl.Rectangle{.x = lock.x, .y = lock.y, .height = livescrnsizehf-700, .width = uisizewf-1350};
+    contentstext = std.fmt.bufPrintSentinel(&buf, "EON ID: {d}  -  VXID: {d}  @  {d}       ", .{lock.core.EMTUID, lock.core.VXID, lock.core.VRTXpointer}, 0) catch unreachable;
     rl.DrawRectangleRounded(rect, 0.05, 3, rl.Color{ .r = 67, .g = 74, .b = 84, .a = 255 }); // background rect
     switch (lock.core.EMUNITLASTCYCLED) {
         true => {
@@ -283,39 +293,39 @@ fn EMGUIcoredrawer(lock: STRUCTEMGUICORE) void {
         },
         false => {rl.DrawRectangleRoundedLinesEx(rect, 0.05, 10, 2, rl.Color{.r = 0x3D, .g = 0x44, .b = 0x4E, .a = 255});}
     }
-    rl.DrawTextEx(global_font, contentstext.ptr, .{.x = lock.x + (((livescrnsizewf-1300) - @as(f32, @floatFromInt(rl.MeasureText(contentstext.ptr, 30)))) / 2), .y = lock.y}, 30, 1, rl.WHITE); // rect title
-    contentstext = std.fmt.bufPrintZ(buf[0..], "MECO: {b:0>2}r{b:0>10}", .{lock.core.COregion, lock.core.COaddr}) catch unreachable;
+    rl.DrawTextEx(global_font, contentstext.ptr, .{.x = lock.x + (((uisizewf-1300) - @as(f32, @floatFromInt(rl.MeasureText(contentstext.ptr, 30)))) / 2), .y = lock.y}, 30, 1, rl.WHITE); // rect title
+    contentstext = std.fmt.bufPrintSentinel(&buf, "MECO: {b:0>2}r{b:0>10}", .{lock.core.COregion, lock.core.COaddr}, 0) catch unreachable;
     rl.DrawTextEx(global_font, contentstext.ptr, .{.x = textoffset, .y = lock.y+40}, 30, 1, rl.WHITE);
     if (lastibus < 15) {
-        contentstext = std.fmt.bufPrintZ(buf[0..], "Current: {b:0>4}", .{lastibus}) catch unreachable;
+        contentstext = std.fmt.bufPrintSentinel(&buf, "Current: {b:0>4}", .{lastibus}, 0) catch unreachable;
     } else if (lastibus == 0b11110) {
-        contentstext = std.fmt.bufPrintZ(buf[0..], "Current: STOP ({X})", .{lastibus}) catch unreachable;
+        contentstext = std.fmt.bufPrintSentinel(&buf, "Current: STOP ({X})", .{lastibus}, 0) catch unreachable;
     } else {
-        contentstext = std.fmt.bufPrintZ(buf[0..], "Current: UNDF ({X})", .{lastibus}) catch unreachable;
+        contentstext = std.fmt.bufPrintSentinel(&buf, "Current: UNDF ({X})", .{lastibus}, 0) catch unreachable;
     }
     rl.DrawTextEx(global_font, contentstext.ptr, .{.x = textoffset, .y = lock.y+80}, 30, 1, rl.WHITE);
-    var YeildTextType: []u8 = undefined;
+    var YeildTextType: [:0]u8 = undefined;
     if (lock.core.EMUNITSKIP) {
         switch (lock.core.YEILDtype) {
             0b00 => { // cycle waiting
-                YeildTextType = std.fmt.bufPrintZ(buf[0..], "Status: Cycle Waiting: {d}", .{lock.core.YEILDval}) catch unreachable;
+                YeildTextType = std.fmt.bufPrintSentinel(&buf, "Status: Cycle Waiting: {d}", .{lock.core.YEILDval}, 0) catch unreachable;
             },
             0b01 => { //port waiting
-                YeildTextType = std.fmt.bufPrintZ(buf[0..], "Status: Waiting on PortID: {d}", .{lock.core.YEILDval}) catch unreachable;
+                YeildTextType = std.fmt.bufPrintSentinel(&buf, "Status: Waiting on PortID: {d}", .{lock.core.YEILDval}, 0) catch unreachable;
             },
             0b10 => { //flag waiting
                 if (yield_flags[@truncate(lock.core.YEILDval)] == false) {
-                    YeildTextType = std.fmt.bufPrintZ(buf[0..], "Status: Waiting on FlagID: {d}", .{lock.core.YEILDval}) catch unreachable;
+                    YeildTextType = std.fmt.bufPrintSentinel(&buf, "Status: Waiting on FlagID: {d}", .{lock.core.YEILDval}, 0) catch unreachable;
                 } else {
-                    YeildTextType = std.fmt.bufPrintZ(buf[0..], "Status: Running", .{}) catch unreachable;
+                    YeildTextType = std.fmt.bufPrintSentinel(&buf, "Status: Running", .{}, 0) catch unreachable;
                 }
             },
             0b11 => { //XPRT waiting
-                YeildTextType = std.fmt.bufPrintZ(buf[0..], "Status: Waiting for PKT", .{}) catch unreachable;
+                YeildTextType = std.fmt.bufPrintSentinel(&buf, "Status: Waiting for PKT", .{}, 0) catch unreachable;
             }
         }
     } else {
-        YeildTextType = std.fmt.bufPrintZ(buf[0..], "Status: Running", .{}) catch unreachable;
+        YeildTextType = std.fmt.bufPrintSentinel(&buf, "Status: Running", .{}, 0) catch unreachable;
     }
     rl.DrawTextEx(global_font, YeildTextType.ptr, .{.x = textoffset, .y = lock.y+120}, 30, 1, rl.WHITE);
 }
@@ -353,8 +363,8 @@ fn EMGUI() void {
     }
 }
 fn EMGUItab_OVERVIEW() void {
-    const coregroup3 = ((livescrnsizewf-1350)*3)+40;
-    const startx = (livescrnsizewf - coregroup3) / 2;
+    const coregroup3 = ((uisizewf-1350)*3)+40;
+    const startx = (uisizewf - coregroup3) / 2;
     var cordx: f32 = startx;
     var cordy: f32 = 50;
     for (&EMthreads) |*eon| {
@@ -363,7 +373,7 @@ fn EMGUItab_OVERVIEW() void {
             cordx = startx;
             cordy += livescrnsizehf-700 + 20;
         } else {
-            cordx += livescrnsizewf-1350 + 20;
+            cordx += uisizewf-1350 + 20;
         }
     }
     rl.DrawRectangle(10, livescrnsizeh-300, livescrnsizew-20, 290, rl.Color{.r = 37, .g = 44, .b = 57, .a = 200});
@@ -395,7 +405,7 @@ fn EMGUItab_OVERVIEW() void {
 }
 fn EMGUItab_CORE() void {
     var buf: [64]u8 = undefined;
-    const core = EMthreads[@intCast(currentcoretab)];
+    const core = &EMthreads[@intCast(currentcoretab)];
     const LeftBoxesHeight = @divTrunc(livescrnsizeh, 2) - 50;
     const vrtxboxw = 500;
     const vrtxboxh = livescrnsizeh - 80;
@@ -426,9 +436,19 @@ fn EMGUItab_CORE() void {
         rl.DrawTextEx(global_font, EMSTRUCT.ptr, .{ .x = @as(f32, @floatFromInt(vrtxboxx + 10)), .y = texty}, 44, 1, rl.WHITE);
     }
     //rl.DrawRectangle(35, 40, 500, LeftBoxesHeight, rl.Color{ .r = 67, .g = 74, .b = 84, .a = 255 });
-    rl.DrawRectangle(35, livescrnsizeh - 20 - 500 + 31, 500, LeftBoxesHeight, rl.Color{ .r = 67, .g = 74, .b = 84, .a = 255 });
+    //rl.DrawRectangle(35, livescrnsizeh - 20 - 500 + 31, 500, LeftBoxesHeight, rl.Color{ .r = 67, .g = 74, .b = 84, .a = 255 });
     const floatLBH = @as(f32, @floatFromInt(LeftBoxesHeight));
-    EMGUImemorytable(.{.x = 35, .y = 40, .w = 500, .h = floatLBH, .input = &core.CACHE, .col = 4, .row = 4, .vspace = 133, .hspace = 115});
+    const varLBH = livescrnsizehf - 40 - floatLBH;
+    const xpktLBH = livescrnsizehf - 20 - floatLBH/2;
+
+    EMGUImemorytable(.{.x = 40, .y = 40, .w = 500, .h = floatLBH, .input = &core.CACHE, .col = 4, .row = 4, .vspace = 133, .hspace = 115});
+    EMGUImemorytable(.{.x = 40, .y = varLBH, .w = 500, .h = floatLBH/2, .input = &core.VARS, .col = 4, .row = 4, .vspace = 57, .hspace = 115});
+    EMGUImemorytable(.{.x = 40, .y = xpktLBH, .w = 500, .h = floatLBH/4, .input = &core.XPKT, .col = 4, .row = 2, .vspace = 57, .hspace = 115});
+
+    rl.DrawTextEx(global_font, "C\nA\nC\nH\nE", .{.x = 20, .y = 40}, 20, 1, rl.WHITE);
+    rl.DrawTextEx(global_font, "V\nA\nR\nS", .{.x = 20, .y = varLBH}, 20, 1, rl.WHITE);
+    rl.DrawTextEx(global_font, "X\nP\nK\nT", .{.x = 20, .y = xpktLBH}, 20, 1, rl.WHITE);
+    EMGUIcoredrawer(.{.core = core, .x = (livescrnsizewf/2)-((livescrnsizewf-1350)/2), .y = 40});
 }
 var bank1view: usize = 0;
 var bank2view: usize = 0;
@@ -450,12 +470,12 @@ fn EMGUIRMEM() void {
         if (bank2view + 16 < 768) bank2view += 16;
     }
     EMGUImemorytable(.{.x = 40, .y = 40, .w = 1200, .h = @floatFromInt(livescrnsizeh-530), .input = &RMEMbank1, .addr = bank1view, .col = 16, .row = 15});
-    EMGUImemorytable(.{.x = 40, .y = bank2y, .w = 1200, .h = @floatFromInt(livescrnsizeh-530), .input = &RMEMbank2, .addr = bank2view, .col = 16, .row = 15});
+    EMGUImemorytable(.{.x = 40, .y = bank2y, .w = 1200, .h = @floatFromInt(livescrnsizeh-530), .input = &Storage, .addr = bank2view, .col = 16, .row = 15});
 }
-fn EMGUIRawTrace() void {
-    EMGUIcoreswitcher();
+fn EMGUIports() void {
 
 }
+
 
 fn bytetotryte(input: []const u8) u12 {
     var outtryte: u12 = 0;
@@ -543,9 +563,9 @@ fn FindrunVXBOOT(IOobject: anytype) !void {
                     0b000000 => {
                         EMTOOLpushLog("PACE: 'ROOT/{s}' Booted :3", .{dirContent.name});
                         print("PACE: 'ROOT/{s}' Booted :3\n", .{dirContent.name});
-                        var windowtitle: [128]u8 = undefined;
-                        _ = std.fmt.bufPrintZ(&windowtitle, "RUTNEON: {s}", .{dirContent.name}) catch unreachable;
-                        rl.SetWindowTitle(&windowtitle);
+                        var windowtitle: [128:0]u8 = undefined;
+                        const title = std.fmt.bufPrintSentinel(&windowtitle, "RUTNEON: {s}", .{dirContent.name}, 0) catch unreachable;
+                        rl.SetWindowTitle(title.ptr);
                         return;
                     },
                     0b010000 => {
@@ -626,6 +646,80 @@ pub fn GetVRTX(IOobject: anytype, VXID: u5) ![12]EMSTRUCTION {
     }
     return rawvx48;
 }
+fn TYTECODERBYTE(tytes: [4]u10) [5]u8 {
+    var BYTEfromTYTES: [5]u8 = undefined;
+    const B1: u8 = @truncate(tytes[0]);
+    const B2: u8 = @truncate(tytes[1]);
+    const B3: u8 = @truncate(tytes[2]);
+    const B4: u8 = @truncate(tytes[3]);
+    const L1: u8 = @truncate((tytes[0] >> 2)&0b0011000000);
+    const L2: u8 = @truncate((tytes[1] >> 4)&0b0000110000);
+    const L3: u8 = @truncate((tytes[2] >> 6)&0b0000001100);
+    const L4: u8 = @truncate((tytes[3] >> 8)&0b0000000011);
+    const Finalbyte: u8 = L1 | L2 | L3 | L4;
+    BYTEfromTYTES[0] = B1;
+    BYTEfromTYTES[1] = B2;
+    BYTEfromTYTES[2] = B3;
+    BYTEfromTYTES[3] = B4;
+    BYTEfromTYTES[4] = Finalbyte;
+    return BYTEfromTYTES;
+}
+fn BYTECODERTYTE(bytes: [5]u8) [4]u10 {
+    var TYTEfromBYTES: [4]u10 = undefined;
+    const T1: u10 = @intCast(bytes[0]);
+    const T2: u10 = @intCast(bytes[1]);
+    const T3: u10 = @intCast(bytes[2]);
+    const T4: u10 = @intCast(bytes[3]);
+    const FB: u10 = @intCast(bytes[4]);
+    const L1: u10 = (FB << 2)&0b1100000000;
+    const L2: u10 = (FB << 4)&0b1100000000;
+    const L3: u10 = (FB << 6)&0b1100000000;
+    const L4: u10 = (FB << 8)&0b1100000000;
+    TYTEfromBYTES[0] = L1 | T1;
+    TYTEfromBYTES[1] = L2 | T2;
+    TYTEfromBYTES[2] = L3 | T3;
+    TYTEfromBYTES[3] = L4 | T4;
+    return TYTEfromBYTES;
+}
+fn BLOCKDEV1(IOobject: anytype, action: bool) !void {
+    const BLOCK = dir.openFile(zd, IOobject, "ROOT/BLOCKDEVICE1/BLOCK.bin", .{.mode = .read_write}) catch |err| blk: {
+        if (err == error.FileNotFound) {
+            EMTOOLGUImessage("No BLOCK.bin Found: ", 0);
+            break :blk try dir.createFile(zd, IOobject, "ROOT/BLOCKDEVICE1/BLOCK.bin", .{});
+        }
+        return err;
+    };
+    defer BLOCK.close(IOobject);
+    var readstar: usize = 0;
+    var writestar: usize = 0;
+    switch (action) {
+        true => { // write BLOCK
+            while (readstar < 1024) {
+                const bytes = TYTECODERBYTE(.{Storage[readstar], Storage[readstar+1], Storage[readstar+2], Storage[readstar+3]});
+                readstar += 4;
+                try BLOCK.writePositionalAll(IOobject, &bytes, writestar);
+                writestar += 5;
+            }
+        },
+        false => { // read BLOCK
+            var inputbuf: [1280]u8 = undefined;
+            const inputnum = try BLOCK.readPositionalAll(IOobject, &inputbuf, 0);
+            if (inputnum != 1280) {
+                EMTOOLGUImessage("STORAGE READ FAIL: ", inputnum);
+                return;
+            }
+            while (readstar < inputbuf.len) {
+                const tytes = BYTECODERTYTE(.{inputbuf[readstar], inputbuf[readstar+1], inputbuf[readstar+2], inputbuf[readstar+3], inputbuf[readstar+4]});
+                readstar += 5;
+                Storage[writestar] = tytes[0];
+                Storage[writestar+1] = tytes[1];
+                Storage[writestar+2] = tytes[2];
+                Storage[writestar+3] = tytes[3];
+                writestar += 4;
+            }
+        }
+    }
+}
 const RSMrequest = struct {priority: bool = false, AcceptVX: bool = false ,VXID: u5 = 0};
 const RSMobject = struct {
     Request: RSMrequest,
@@ -649,6 +743,25 @@ fn RSM(IOobject: anytype, core: *ThreadUnit, lock: RSMobject) void {
    // TODO
    // you better come back and finish this you PUSSYCAT cmon when your done make the requst stack using input.request.priority and use rstruction engines for GetVRTX() mkay?? ok.
 }
+fn VRTXEditor(core: *ThreadUnit, bit4addr: u4, DataValue: u10, action: bool) void {
+    switch (action) {
+        true => { //write
+            switch (bit4addr) {
+                0b1100, 0b1101, 0b1110, 0b1111 => {EMTOOLGUImessage("INVALID VRTX EDIT ADDR: ", bit4addr);},
+                else => {
+                    const tryte: u12 = (core.VRTX[bit4addr].t&0b110000000000)|@as(u12, @intCast(DataValue));
+                    core.VRTX[bit4addr].t = tryte;
+                }
+            }
+        },
+        false => { //read
+            switch (bit4addr) {
+                0b1100, 0b1101, 0b1110, 0b1111 => {core.TMUReturnhandle = 0;},
+                else => {core.TMUReturnhandle = @truncate(core.VRTX[bit4addr].t);}
+            }
+        }
+    }
+}
 fn TMU_RMEM_MUX(core: *ThreadUnit, lock:RMEMobject) void {
     const action = lock.DataAction;
     const bit4addr: u4 = @truncate(lock.DataAddress);
@@ -656,22 +769,22 @@ fn TMU_RMEM_MUX(core: *ThreadUnit, lock:RMEMobject) void {
         1 => {
             switch(lock.DataAddress) {
                 0...1023 => {if (action) {RMEMbank1[lock.DataAddress] = lock.DataValue;} else {core.TMUReturnhandle = RMEMbank1[lock.DataAddress];}}
-                //live block handle later
             }
         },
         2 => {
             switch (lock.DataAddress) {
                 0b0...0b1111011111 => {if (action) {RMEMbank2[lock.DataAddress] = lock.DataValue;} else {core.TMUReturnhandle = RMEMbank2[lock.DataAddress];}},
-                //0b1111100000...0b1111101110 => {if (action) {core.VRTX[bit4addr] = @intCast(lock.DataValue);} else {core.TMUReturnhandle = @intCast(core.VRTX[bit4addr]);}},
+                0b1111100000...0b1111101110 => {VRTXEditor(core, bit4addr, lock.DataValue, action);},
                 0b1111101111 => { // MECO LOOPBACK
                     if (action) {
-                        core.COaddr = lock.DataValue; EMCOvalUpdate(undefined, core,  (@as(u12, core.COregion) << 10) | (@as(u12, core.COaddr)));
+                        core.COaddr = lock.DataValue;
+                        core.COregion = core.COregionold;
+                        EMCOvalUpdate(undefined, core,  (@as(u12, core.COregion) << 10) | (@as(u12, core.COaddr)));
                     } else {
                         core.TMUReturnhandle = core.COaddr;
                     }
                 },
                 0b1111110000...0b1111111111 => {if (action) {core.CACHE[bit4addr] = lock.DataValue;} else {core.TMUReturnhandle = core.CACHE[bit4addr];}},
-                else => {return;}
             }
         },
         else => {return;}
@@ -714,7 +827,7 @@ fn TMU(IOobject: anytype, core: *ThreadUnit, lock: MEMobject) void {
 fn controlunit(IOobject: anytype, core: *ThreadUnit) void {
     if (core.VRTXpointer == 12) {
         core.VRTXpointer = 0;
-        if ((core.UNITCONF & 0b00000001) == 1) {
+        if ((core.UNITCONF & 0b10000000) == 0b10000000) {
             EMTOOLGUImessage("VRTX LOOPED TUID=", core.EMTUID);
         } else {
             core.VXID = (core.VXID + 1) % 31;
@@ -786,6 +899,7 @@ fn READGLOBAL(IOobject: anytype, core: *ThreadUnit, Operand: u12) void {
     EMCOvalUpdate(IOobject, core, bit12addr);
 }
 fn MECO(IOobject: anytype, core: *ThreadUnit, Operand: u12) void {
+    core.COregionold = core.COregion;
     core.COaddr = @truncate(Operand);
     core.COregion = @truncate(Operand >> 10);
     TMU(IOobject, core, .{.TMUReturnHandling = false, .DataAddress = Operand, .VMECActive = false});
@@ -956,7 +1070,7 @@ fn SLEEP(core: *ThreadUnit, Operand: u12) void{
 
 fn EM_UNIMP(core: *ThreadUnit) void {
     var buf: [64]u8 = undefined;
-    const message = std.fmt.bufPrintZ(buf[0..], "TU[{d}]: UNIMP STRUCTION", .{core.EMTUID}) catch unreachable;
+    const message = std.fmt.bufPrint(buf[0..], "TU[{d}]: UNIMP STRUCTION", .{core.EMTUID}) catch unreachable;
     EMTOOLGUImessage(message, CyclesSimulated);
 }
 fn EMCOvalUpdate(IOobject: anytype, core: *ThreadUnit, bit12addr: u12) void{
@@ -1004,14 +1118,14 @@ fn STOP(core: *ThreadUnit) void{
 fn EMTOOLpushLog(comptime msg: []const u8, args: anytype) void {
     const slot = &logs[logsheader];
 
-    _ = std.fmt.bufPrintZ(slot, msg, args) catch unreachable;
+    _ = std.fmt.bufPrint(slot, msg, args) catch unreachable;
 
     logsheader = (logsheader + 1) % logs.len;
 }
 fn EMTOOLGUImessage(text: []const u8, value: usize) void {
     const slot = &logs[logsheader];
 
-    _ = std.fmt.bufPrintZ(slot, "{s} {d}", .{ text, value }) catch unreachable;
+    _ = std.fmt.bufPrint(slot, "{s} {d}", .{ text, value }) catch unreachable;
 
     logsheader = (logsheader + 1) % logs.len;
 }
