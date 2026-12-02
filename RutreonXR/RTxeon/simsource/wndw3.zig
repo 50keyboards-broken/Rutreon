@@ -18,6 +18,8 @@ var textEngine: ?*SDL_ttf.TTF_TextEngine = null;
 var font: ?*SDL_ttf.TTF_Font = null;
 var allocator: std.mem.Allocator = undefined;
 var accentTheme3: Theme = undefined;
+
+var masterText: ?*SDL_ttf.TTF_Text = null;
 pub fn init(Allocator: std.mem.Allocator, AccentTheme: Theme) void {
     allocator = Allocator;
     accentTheme3 = AccentTheme;
@@ -81,6 +83,11 @@ pub fn init(Allocator: std.mem.Allocator, AccentTheme: Theme) void {
         std.debug.print("RTsim: Font loading failed\n", .{});
         return;
     }
+    masterText = SDL_ttf.TTF_CreateText(textEngine.?,font.?,"",0);
+    if (masterText == null) {
+        std.debug.print("RTsim: Master text creation failed: {s}\n",.{SDL3.SDL_GetError()});
+        return;
+    }
     //_ = SDL_ttf.TTF_SetFontSizeDPI(font, 24, 72, 72);
     std.debug.print("RTsim: Window created! :3\n", .{});
 }
@@ -99,7 +106,7 @@ pub fn render() void {
     const ren = renderer orelse return;
 
     _ = SDL3.SDL_SetRenderDrawColor(ren, accentTheme3.background.r, accentTheme3.background.g, accentTheme3.background.b, accentTheme3.background.a);
-        drawChamferedRect(ren, .{.x = 0, .y = 0,  .w =  300, .h = 200}, 30, .{ .a =  255, .r = 200});
+        drawChamferedRect(.{.x = 0, .y = 0,  .w =  300, .h = 200}, 30, .{ .a =  255, .r = 200});
 
     _ = SDL3.SDL_RenderPresent(ren);
     _ = SDL3.SDL_RenderClear(ren);
@@ -107,6 +114,10 @@ pub fn render() void {
 
 pub fn wndwKill() void {
     memView3text.deinit(allocator);
+    if (masterText) |mastatexta| {
+        SDL_ttf.TTF_DestroyText(mastatexta);
+        masterText = null;
+    }
     if (font) |f| {
         SDL_ttf.TTF_CloseFont(f);
         font = null;
@@ -131,7 +142,9 @@ pub fn wndwKill() void {
 
 //SDL specific tools
 
-fn drawChamferedRect(ren: *SDL3.SDL_Renderer, rect: SDL3.SDL_FRect, corner: f32, color: SDL3.SDL_Color) void {
+fn drawChamferedRect(rect: SDL3.SDL_FRect, corner: f32, color: SDL3.SDL_Color) void {
+    if (corner <= 0) std.debug.print("you should just use a normal rect.. but.. okay.. thanks..\n", .{});
+    const ren = renderer orelse return;
     const x = rect.x;
     const y = rect.y;
     const r = rect.x + rect.w;
@@ -164,18 +177,26 @@ fn drawChamferedRect(ren: *SDL3.SDL_Renderer, rect: SDL3.SDL_FRect, corner: f32,
     _ = SDL3.SDL_RenderGeometry(ren, null, &vertices, vertices.len, &indices, indices.len);
 }
 
+pub fn drawRect(rect: SDL3.SDL_FRect, color: Color) void {
+    const ren = renderer orelse return;
+    _ = SDL3.SDL_SetRenderDrawColor(ren,color.r,color.g,color.b,color.a);
+    _ = SDL3.SDL_RenderFillRect(ren, &rect);
+}
+
 pub fn drawText(x: f32, y: f32, text: []const u8, color: Color) void {
-    const engine = textEngine orelse return;
-    const f = font orelse return;
-    const sentinelText = allocator.dupeSentinel(u8, text, 0) catch unreachable; //stupid null terminated strings >:(
-    defer allocator.free(sentinelText);
+    const textObj = masterText orelse return;
 
-    const textObj = SDL_ttf.TTF_CreateText(engine, f, sentinelText, 0);
-    if (textObj == null) return;
-    defer SDL_ttf.TTF_DestroyText(textObj);
-
+    if (!SDL_ttf.TTF_SetTextString(textObj, text.ptr, text.len)) return;
     _ = SDL_ttf.TTF_SetTextColor(textObj, color.r, color.g, color.b, color.a);
+
     _ = SDL_ttf.TTF_DrawRendererText(textObj, x, y);
+}
+ pub fn measureText(text: []const u8) vec2 {
+     const Font = font orelse return .{ .x = 0, .y = 0 };
+     var xw: c_int = 0;
+     var yh: c_int = 0;
+     if (!SDL_ttf.TTF_GetStringSize(Font, text.ptr, text.len, &xw, &yh)) return .{ .x =  0, .y = 0};
+     return .{ .x =  @as(f32, @floatFromInt(xw)), .y = @as(f32, @floatFromInt(yh))};
 }
 
 //emulator specific calls below
@@ -250,20 +271,17 @@ pub fn memView(mem: MemViewMemory, pos0: vec2, pos1: vec2, Rygrid: grid, Fygrid:
     var p0y = pos0.y;
 
     // drawing stuff
-    const ren = renderer orelse return;
 
     var addry: f32 = p0y;
     for (0..@as(usize, @intFromFloat(focusedgrid.row))) |offset| {
         const rect: SDL3.SDL_FRect = .{.x = p0x, .y = addry, .w = focusCwidth, .h = focusCheight};
-        drawChamferedRect(ren, rect, 10, accentTheme3.accentLight);
+        drawChamferedRect(rect, 10, accentTheme3.accentLight);
         const hexaddr = try allocator.print("{X:0>6}", .{focusedaddr + offset * @as(usize, @intFromFloat(focusedgrid.col))});
         defer allocator.free(hexaddr);
 
-        var textW: c_int = 0;
-        var textH: c_int = 0;
-        _ = SDL_ttf.TTF_GetStringSize(font, hexaddr.ptr, hexaddr.len, &textW, &textH);
-        const textX = rect.x + (rect.w - @as(f32, @floatFromInt(textW))) / 2;
-        const textY = rect.y + (rect.h - @as(f32, @floatFromInt(textH))) / 2;
+        const textpos2 = measureText(hexaddr);
+        const textX = rect.x + (rect.w - textpos2.x) / 2;
+        const textY = rect.y + (rect.h - textpos2.y) / 2;
 
         drawText(textX, textY, hexaddr, accentTheme3.textColor);
         addry += focusCheight + 5; //spacing
@@ -300,14 +318,12 @@ pub fn memView(mem: MemViewMemory, pos0: vec2, pos1: vec2, Rygrid: grid, Fygrid:
                 .a = 255,
             };
         }
-        drawChamferedRect(ren, rect, 7, cellColor);
+        drawChamferedRect(rect, 7, cellColor);
         const value: []const u8 =  memView3text.items[charRange..charRange+charsPerCell];
         charRange += charsPerCell;
-        var textW: c_int = 0;
-        var textH: c_int = 0;
-        _ = SDL_ttf.TTF_GetStringSize(font, value.ptr, value.len, &textW, &textH);
-        const textX = rect.x + (rect.w - @as(f32, @floatFromInt(textW))) / 2;
-        const textY = rect.y + (rect.h - @as(f32, @floatFromInt(textH))) / 2;
+        const textpos2 = measureText(value);
+        const textX = rect.x + (rect.w - textpos2.x) / 2;
+        const textY = rect.y + (rect.h - textpos2.y) / 2;
         drawText(textX, textY, value, accentTheme3.textColor);
         if (currentCol == focusedgrid.col-1) {
             currentRow += 1;
