@@ -11,16 +11,42 @@ const GlobalTheme: window.Theme = .{
 var IOobject: std.Io = undefined;
 const allocator: std.mem.Allocator = std.heap.page_allocator;
 
-var membankA: [16]u24 = @splat(0);
+fn drawChamferedOutlinedRect(rect: window.rectangle3, corner: f32, gap: f32) void {
+    const space: f32 = gap / 2;
+    const rectin: window.rectangle3 = .{ .x =  rect.x + space, .y = rect.y + space, .w = rect.w - gap, .h = rect.h - gap};
+    window.drawChamferedRect(rect, corner, GlobalTheme.accentXtra);
+    window.drawChamferedRect(rectin, corner, GlobalTheme.accentDark);
+}
 
+var membankA: [16]u24 = @splat(0);
+var logs: [4]window.LogEntry = @splat(.{});
+
+var XEMPS_BOOT_TITLE = "Empty";
 pub fn main(init: std.process.Init) !void {
     IOobject = init.io;
     membankA[8] = 10;
     membankA[15] = 5050;
-    window.init(allocator, GlobalTheme);
+
+    @memcpy(logs[0].message[0..3], "hai");
+    logs[0].len = 3;
+    logs[0].severity = .info;
+    @memcpy(logs[1].message[0..4], "this");
+    logs[1].len = 4;
+    logs[1].severity = .notice;
+    @memcpy(logs[2].message[0..1], "a");
+    logs[2].len = 1;
+    logs[2].severity = .warning;
+    @memcpy(logs[3].message[0..7], "test :3");
+    logs[3].len = 7;
+    logs[3].severity = .attention;
+
+
+    window.init(allocator, GlobalTheme, .{ .x =  2560, .y = 1440});
+    window.wndwName("Rutxeon: {s}", .{XEMPS_BOOT_TITLE});
     defer window.wndwKill();
     while (window.wndwAlive()) {
-        try window.memView(.{ .fytex = &membankA}, .{ .x =  0, .y = 300}, .{ .x =  2560, .y = 600}, .{}, .{ .col =  4, .row = 4}, true, &.{.{ .color = GlobalTheme.accentXtra}, .{.color = window.Color{.a = 100, .r = 0xe4, .g = 0x69, .b = 0x60}, .addr = 8}, .{.color = window.Color{.a = 100, .r = 0x22, .g = 0x0, .b = 0x60}, .addr = 15}, .{.color = window.Color{.a = 100, .r = 0xb8, .g = 0xFF, .b = 0x60}, .addr = 15}});
+        window.logView(&logs, .{ .x =  0, .y = 0}, .{ .x =  2500, .y = 1400}, 20, true);
         window.render();
     }
 }
+
