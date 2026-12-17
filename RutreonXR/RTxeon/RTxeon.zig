@@ -6,6 +6,7 @@ const GlobalTheme: window.Theme = .{
     .accentXtra = .{ .r = 0x17, .g = 0xC3, .b = 0xB2, .a = 255 },
     .background = .{ .r = 0x18, .g = 0x1B, .b = 0x28, .a = 255 },
     .textColor = .{ .r = 0xDE, .g = 0xE7, .b = 0xF0, .a = 255 },
+    .invertedTextColor = .{} //this is automatic.. and i dont use it in here. so.. im not gonna autofill it lol
 };
 
 var IOobject: std.Io = undefined;
@@ -45,6 +46,8 @@ pub fn main(init: std.process.Init) !void {
     window.wndwName("Rutxeon: {s}", .{XEMPS_BOOT_TITLE});
     defer window.wndwKill();
     while (window.wndwAlive()) {
+        window.inpt3.procEvents();
+        if (window.inpt3.pressed(.w) == true) std.debug.print("W Pressed\n", .{});
         window.logView(&logs, .{ .x =  0, .y = 0}, .{ .x =  2500, .y = 1400}, 20, true);
         window.render();
     }
