@@ -11,3 +11,4 @@ Execution binaries should be formatted in VX48. Padding Required.
 
 If you want to compile this you need to link it to raylib. 
 use Build.sh to... build it! :3
+specifically `sh ./build.sh -rf`
