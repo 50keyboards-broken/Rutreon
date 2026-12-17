@@ -1,6 +1,9 @@
 const std = @import("std");
 const SDL3 = @import("SDL3.zig");
 const SDL_ttf = @import("SDL3_ttf.zig");
+const confwndw3 = @import("wndwConf.zig");
+pub const inpt3 = @import("inpt3.zig");
+
 
 pub const vec2 = struct {x: f32 = 0, y: f32 = 0};
 pub const rectangle3 = SDL3.SDL_FRect;
@@ -14,6 +17,7 @@ pub const Theme = struct {
 
     background: Color,
     textColor: Color,
+    invertedTextColor: Color,
 };
 
 var window: ?*SDL3.SDL_Window = null;
@@ -64,7 +68,7 @@ pub fn init(Allocator: std.mem.Allocator, AccentTheme: Theme, vResolution: struc
         std.debug.print("RTsim: VSync interval: {d}\n", .{vsync});
     }
 
-    const icon = SDL3.SDL_LoadSurface("simsource/icon-RTxeon.png");
+    const icon = SDL3.SDL_LoadSurface(confwndw3.icon_path);
     if (icon != null) {
         _ = SDL3.SDL_SetWindowIcon(window, icon);
         SDL3.SDL_DestroySurface(icon);
@@ -82,7 +86,7 @@ pub fn init(Allocator: std.mem.Allocator, AccentTheme: Theme, vResolution: struc
         std.debug.print("RTsim: SDL_ttf Text engine creation failed\n", .{});
         return;
     }
-    font = SDL_ttf.TTF_OpenFont("simsource/font.ttc", 32);
+    font = SDL_ttf.TTF_OpenFont(confwndw3.font_path, confwndw3.font_size);
     if (font == null) {
         std.debug.print("RTsim: Font loading failed\n", .{});
         return;
@@ -92,18 +96,20 @@ pub fn init(Allocator: std.mem.Allocator, AccentTheme: Theme, vResolution: struc
         std.debug.print("RTsim: Master text creation failed: {s}\n",.{SDL3.SDL_GetError()});
         return;
     }
-    //_ = SDL_ttf.TTF_SetFontSizeDPI(font, 24, 72, 72);
+    accentTheme3.invertedTextColor = .{
+        .r = 255 - accentTheme3.textColor.r,
+        .g = 255 - accentTheme3.textColor.g,
+        .b = 255 - accentTheme3.textColor.b,
+        .a = accentTheme3.textColor.a,
+    };
     std.debug.print("RTsim: Window created! :3\n", .{});
+    if (!inpt3.init(Allocator)) {
+        std.debug.print("RTsim: inpt3 INIT failed :(\n", .{});
+    }
 }
 
 pub fn wndwAlive() bool {
-    var event: SDL3.SDL_Event = undefined;
-    while (SDL3.SDL_PollEvent(&event)) {
-        if (event.type == SDL3.SDL_EVENT_QUIT) {
-            return false;
-        }
-    }
-    return true;
+    return !inpt3.wndw3Close;
 }
 
 pub fn render() void {
@@ -151,6 +157,10 @@ pub fn wndwName(comptime fmt: []const u8, args: anytype) void {
 }
 
 //SDL specific tools
+
+fn overrideType(comptime override: ?type, comptime default: type) type {
+    return override orelse default;
+}
 
 fn toFColor(color: Color) SDL3.SDL_FColor {
     return .{
@@ -276,13 +286,22 @@ pub fn drawText(x: f32, y: f32, text: []const u8, color: Color) void {
 }
 
 //emulator specific calls below
+//memView comptime stuff:
+pub const FyaddrHex = (@typeInfo(overrideType(confwndw3.fyaddrOverride, u24)).int.bits + 3) / 4;
+
+const RytexBits = @typeInfo(overrideType(confwndw3.rytexOverride, u22)).int.bits;
+const FytexBits = @typeInfo(overrideType(confwndw3.fytexOverride, u24)).int.bits;
+pub const RytexHex = (RytexBits + 3) / 4;
+pub const FytexHex = (FytexBits + 3) / 4;
+
+//memView header data:
 pub const grid = struct {row: f32 = 0, col: f32 = 0};
 pub const pointlight = struct {addr: usize = 0, color: Color};
 pub const MemViewMemory = struct {
-    ryaddr: u24 = 0,
-    fyaddr: u24 = 0,
-    rytex: ?[]const u22 = null,
-    fytex: ?[]const u24 = null
+    ryaddr: overrideType(confwndw3.ryaddrOverride, u24) = 0,
+    fyaddr: overrideType(confwndw3.fyaddrOverride, u24) = 0,
+    rytex: ?[]const overrideType(confwndw3.rytexOverride, u22) = null,
+    fytex: ?[]const overrideType(confwndw3.fytexOverride, u24) = null
 };
 var memView3text: std.ArrayList(u8) = .empty;
 pub fn memView(mem: MemViewMemory, pos0: vec2, pos1: vec2, Rygrid: grid, Fygrid: grid, Fybin: bool, Pointers: []const pointlight) !void {
@@ -303,22 +322,24 @@ pub fn memView(mem: MemViewMemory, pos0: vec2, pos1: vec2, Rygrid: grid, Fygrid:
             false => {
                 for (mem.fytex.?) |fytex| {
                     {
-                        const formatted = try allocator.print("{X:0>6}", .{fytex});
+                        const fmt = comptime std.fmt.comptimePrint("{{X:0>{d}}}",.{FytexHex}); // look mom! im comptiming stuff!
+                        const formatted = try allocator.print(fmt, .{fytex});
                         defer allocator.free(formatted);
                         try memView3text.appendSlice(allocator, formatted);
                     }
                 }
-                cellCount = memView3text.items.len / 6;
+                cellCount = memView3text.items.len / FytexHex;
             },
             true => {
                 for (mem.fytex.?) |fytex| {
                     {
-                        const formatted = try allocator.print("{b:0>24}", .{fytex});
+                        const fmt = comptime std.fmt.comptimePrint("{{b:0>{d}}}",.{FytexBits}); // look mom! im comptiming stuff!
+                        const formatted = try allocator.print(fmt, .{fytex});
                         defer allocator.free(formatted);
                         try memView3text.appendSlice(allocator, formatted);
                     }
                 }
-                cellCount = memView3text.items.len / 24;
+                cellCount = memView3text.items.len / FytexBits;
             }
         }
     } else if (modeRytex) {
@@ -326,12 +347,13 @@ pub fn memView(mem: MemViewMemory, pos0: vec2, pos1: vec2, Rygrid: grid, Fygrid:
         focusedaddr = mem.ryaddr;
         for (mem.rytex.?) |rytex| {
             {
-                const formatted = try allocator.print("{X:0>6}", .{rytex});
+                const fmt = comptime std.fmt.comptimePrint("{{X:0>{d}}}",.{RytexHex}); // look mom! im comptiming stuff!
+                const formatted = try allocator.print(fmt, .{rytex});
                 defer allocator.free(formatted);
                 try memView3text.appendSlice(allocator, formatted);
             }
         }
-        cellCount = memView3text.items.len / 6;
+        cellCount = memView3text.items.len / RytexHex;
     } else {
         @panic("literally how did this go off?");
     }
@@ -350,7 +372,8 @@ pub fn memView(mem: MemViewMemory, pos0: vec2, pos1: vec2, Rygrid: grid, Fygrid:
     for (0..@as(usize, @intFromFloat(focusedgrid.row))) |offset| {
         const rect: SDL3.SDL_FRect = .{.x = p0x, .y = addry, .w = focusCwidth, .h = focusCheight};
         drawChamferedRect(rect, 10, accentTheme3.accentLight);
-        const hexaddr = try allocator.print("{X:0>6}", .{focusedaddr + offset * @as(usize, @intFromFloat(focusedgrid.col))});
+        const fmt = comptime std.fmt.comptimePrint("{{X:0>{d}}}",.{FyaddrHex}); // look mom! im comptiming stuff!
+        const hexaddr = try allocator.print(fmt, .{focusedaddr + offset * @as(usize, @intFromFloat(focusedgrid.col))});
         defer allocator.free(hexaddr);
 
         const textpos2 = measureText(hexaddr);
@@ -362,7 +385,7 @@ pub fn memView(mem: MemViewMemory, pos0: vec2, pos1: vec2, Rygrid: grid, Fygrid:
     }
     const returnp0x = p0x + focusCwidth + wndwSpacing;
     p0x = returnp0x;
-    const charsPerCell: usize = if (modeFytex and Fybin) 24 else 6;
+    const charsPerCell: usize = if (modeFytex and Fybin) FytexBits else RytexHex;
     var charRange: usize = 0;
     var currentCol: f32 = 0;
     var currentRow: f32 = 0;
@@ -420,7 +443,7 @@ pub const LogLevel = enum(u8) {
     critical = 4// red
 };
 pub const LogEntry = struct {
-    message: [256]u8 = undefined,
+    message: [256]u8 = @splat(0),
     len: usize = 0,
     severity: LogLevel = .info
 };
@@ -468,13 +491,7 @@ pub fn logView(logs: LogViewLogs, pos0: vec2, pos1: vec2, entries: usize, userec
         const textX = severityrect.x + (severityrect.w - measuredSevVec2.x) / 2;
         const textY = severityrect.y + (severityrect.h - measuredSevVec2.y) / 2;
         const logX= severityrect.x + severityrect.w + spacing;
-        const invertedTextColor: Color = .{ //might consider moving this directly into accentTheme3 if i have another usecase for it.
-            .r = 255 - accentTheme3.textColor.r,
-            .g = 255 - accentTheme3.textColor.g,
-            .b = 255 - accentTheme3.textColor.b,
-            .a = accentTheme3.textColor.a,
-        };
-        drawText(textX, textY, focusedSeverity, invertedTextColor);
+        drawText(textX, textY, focusedSeverity, accentTheme3.invertedTextColor);
         drawText(logX, textY, log.message[0..log.len], accentTheme3.textColor);
         currentY += severityrectH + spacing;
         currentEntry += 1;
