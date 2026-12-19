@@ -10,6 +10,9 @@ const GlobalTheme: window.Theme = .{
 };
 
 var IOobject: std.Io = undefined;
+var CURRENT_DIR_STRING: []u8 = undefined;
+const CURRENT_DIR_HANDLE = std.Io.Dir.cwd(); //temp :REMEMBER:
+
 const allocator: std.mem.Allocator = std.heap.page_allocator;
 
 fn drawChamferedOutlinedRect(rect: window.rectangle3, corner: f32, gap: f32) void {
@@ -19,37 +22,48 @@ fn drawChamferedOutlinedRect(rect: window.rectangle3, corner: f32, gap: f32) voi
     window.drawChamferedRect(rectin, corner, GlobalTheme.accentDark);
 }
 
-var membankA: [16]u24 = @splat(0);
-var logs: [4]window.LogEntry = @splat(.{});
+// var membankA: [16]u24 = @splat(0);
+// var logs: [4]window.LogEntry = @splat(.{});
 
 var XEMPS_BOOT_TITLE = "Empty";
 pub fn main(init: std.process.Init) !void {
+    defer SIM_CLEANUP();
     IOobject = init.io;
-    membankA[8] = 10;
-    membankA[15] = 5050;
-
-    @memcpy(logs[0].message[0..3], "hai");
-    logs[0].len = 3;
-    logs[0].severity = .info;
-    @memcpy(logs[1].message[0..4], "this");
-    logs[1].len = 4;
-    logs[1].severity = .notice;
-    @memcpy(logs[2].message[0..1], "a");
-    logs[2].len = 1;
-    logs[2].severity = .warning;
-    @memcpy(logs[3].message[0..7], "test :3");
-    logs[3].len = 7;
-    logs[3].severity = .attention;
-
-
-    window.init(allocator, GlobalTheme, .{ .x =  2560, .y = 1440});
+    CURRENT_DIR_STRING = try std.process.currentPathAlloc(IOobject, allocator);
+    try RSM_LINK_CHECK();
+    window.init(allocator, GlobalTheme, .{ .x =  1920, .y = 1080});
     window.wndwName("Rutxeon: {s}", .{XEMPS_BOOT_TITLE});
     defer window.wndwKill();
     while (window.wndwAlive()) {
         window.inpt3.procEvents();
-        if (window.inpt3.pressed(.w) == true) std.debug.print("W Pressed\n", .{});
-        window.logView(&logs, .{ .x =  0, .y = 0}, .{ .x =  2500, .y = 1400}, 20, true);
+        window.drawText(500, 500, "meow", GlobalTheme.textColor);
         window.render();
     }
 }
-
+fn SIM_CLEANUP() void {
+    defer allocator.free(CURRENT_DIR_STRING);
+    defer allocator.free(RSM_LINK);
+}
+const RSM_LINK_PATH = "RSMlink/";
+const RSM_LINK_RUNE = "viVRTX82.bin";
+const RSM_LINK_RUTE = "ruject.bin";
+const RSM_LINK_ROM = "XEMPS.bin";
+var RSM_LINK: []u8 = undefined;
+/// lets check some storage stuff!
+fn RSM_LINK_CHECK() !void {
+    RSM_LINK = try std.fmt.allocPrint(allocator, "{s}/{s}", .{CURRENT_DIR_STRING, RSM_LINK_PATH});
+    std.Io.Dir.createDirAbsolute(IOobject, RSM_LINK, .default_dir) catch |err| {
+        if (err != error.PathAlreadyExists) return err;
+    };
+    for ([_][]const u8{RSM_LINK_RUNE, RSM_LINK_RUTE, RSM_LINK_ROM}) |LINK| {
+        const LINK_PATH = try std.fmt.allocPrint(allocator, "{s}{s}", .{RSM_LINK, LINK});
+        defer allocator.free(LINK_PATH);
+        const LINK_BIN = std.Io.Dir.openFileAbsolute(IOobject, LINK_PATH, .{}) catch |err| {
+            if (err != error.FileNotFound) return err;
+            const NEW_BIN = try std.Io.Dir.createFileAbsolute(IOobject, LINK_PATH, .{ .read =  true});
+            NEW_BIN.close(IOobject);
+            continue;
+        };
+        LINK_BIN.close(IOobject);
+    }
+}
