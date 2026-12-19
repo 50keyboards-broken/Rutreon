@@ -6,6 +6,7 @@ pub const inpt3 = @import("inpt3.zig");
 
 
 pub const vec2 = struct {x: f32 = 0, y: f32 = 0};
+pub const cVec2 = struct {x:c_int, y:c_int};
 pub const rectangle3 = SDL3.SDL_FRect;
 pub const Color = SDL3.SDL_Color;
 pub var wndwSpacing: f32 = 5;
@@ -21,23 +22,26 @@ pub const Theme = struct {
 };
 
 var window: ?*SDL3.SDL_Window = null;
-var renderer: ?*SDL3.SDL_Renderer = null;
+var windowSize: cVec2 = undefined;
+var vRes: cVec2 = undefined;
+var ren: *SDL3.SDL_Renderer = undefined;
 var textEngine: ?*SDL_ttf.TTF_TextEngine = null;
-var font: ?*SDL_ttf.TTF_Font = null;
+var font: *SDL_ttf.TTF_Font = undefined;
 var allocator: std.mem.Allocator = undefined;
 var accentTheme3: Theme = undefined;
 
 var masterText: ?*SDL_ttf.TTF_Text = null;
-pub fn init(Allocator: std.mem.Allocator, AccentTheme: Theme, vResolution: struct {x:c_int, y:c_int}) void {
+pub fn init(Allocator: std.mem.Allocator, AccentTheme: Theme, vResolution: cVec2) void {
     allocator = Allocator;
     accentTheme3 = AccentTheme;
+    vRes = vResolution;
     std.debug.print("🥥\n", .{}); //the fucking thing wont work unless i print this. i dont know why. but the tf2 gods have a mark on me.
     //window shhhittt
     if (!SDL3.SDL_Init(SDL3.SDL_INIT_VIDEO)) {
         std.debug.print("RTsim: SDL_Init failed: {s}\n",.{SDL3.SDL_GetError()});
         return;
     }
-    window = SDL3.SDL_CreateWindow("RTsim: Empty", 1280, 720, SDL3.SDL_WINDOW_RESIZABLE);
+    window = SDL3.SDL_CreateWindow("RTsim: Empty", 1280, 720, SDL3.SDL_WINDOW_RESIZABLE | SDL3.SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (window == null) {
         std.debug.print("RTsim: SDL_CreateWindow failed: {s}\n", .{SDL3.SDL_GetError()});
         SDL3.SDL_Quit();
@@ -46,25 +50,23 @@ pub fn init(Allocator: std.mem.Allocator, AccentTheme: Theme, vResolution: struc
     if (!SDL3.SDL_SetWindowAspectRatio(window,1.8,2)) {
         std.debug.print("RTsim: Aspect ratio restriction failed: {s}\n",.{SDL3.SDL_GetError()});
     }
-    renderer = SDL3.SDL_CreateRenderer(window, null);
-
-    if (renderer == null) {
+    ren = SDL3.SDL_CreateRenderer(window, null) orelse {
         std.debug.print("RTsim: Renderer creation failed: {s}\n", .{SDL3.SDL_GetError()});
         SDL3.SDL_DestroyWindow(window);
         window = null;
         SDL3.SDL_Quit();
         return;
-    }
-    if (!SDL3.SDL_SetRenderLogicalPresentation(renderer,vResolution.x,vResolution.y,SDL3.SDL_LOGICAL_PRESENTATION_OVERSCAN)) {
+    };
+    if (!SDL3.SDL_SetRenderLogicalPresentation(ren,vResolution.x,vResolution.y,SDL3.SDL_LOGICAL_PRESENTATION_STRETCH)) {
         std.debug.print("RTsim: Logical presentation failed: {s}\n", .{SDL3.SDL_GetError()});
     }
-    if (!SDL3.SDL_SetRenderVSync(renderer, 1)) {
+    if (!SDL3.SDL_SetRenderVSync(ren, 1)) {
         std.debug.print("RTsim: VSync unavailable: {s}\n", .{SDL3.SDL_GetError()});
     } else {
         std.debug.print("RTsim: VSync enabled! :3\n", .{});
     }
     var vsync: c_int = 0;
-    if (SDL3.SDL_GetRenderVSync(renderer.?, &vsync)) {
+    if (SDL3.SDL_GetRenderVSync(ren, &vsync)) {
         std.debug.print("RTsim: VSync interval: {d}\n", .{vsync});
     }
 
@@ -81,17 +83,18 @@ pub fn init(Allocator: std.mem.Allocator, AccentTheme: Theme, vResolution: struc
         std.debug.print("RTsim: SDL_ttf initialization failed: {s}\n", .{SDL3.SDL_GetError()});
         return;
     }
-    textEngine = SDL_ttf.TTF_CreateRendererTextEngine(renderer);
+    textEngine = SDL_ttf.TTF_CreateRendererTextEngine(ren);
     if (textEngine == null) {
         std.debug.print("RTsim: SDL_ttf Text engine creation failed\n", .{});
         return;
     }
-    font = SDL_ttf.TTF_OpenFont(confwndw3.font_path, confwndw3.font_size);
-    if (font == null) {
+    font = SDL_ttf.TTF_OpenFont(confwndw3.font_path, confwndw3.font_size) orelse {
         std.debug.print("RTsim: Font loading failed\n", .{});
         return;
-    }
-    masterText = SDL_ttf.TTF_CreateText(textEngine.?,font.?,"",0);
+    };
+
+    SDL_ttf.TTF_SetFontHinting(font, SDL_ttf.TTF_GetFontHinting(font));
+    masterText = SDL_ttf.TTF_CreateText(textEngine.?,font,"",0);
     if (masterText == null) {
         std.debug.print("RTsim: Master text creation failed: {s}\n",.{SDL3.SDL_GetError()});
         return;
@@ -109,12 +112,11 @@ pub fn init(Allocator: std.mem.Allocator, AccentTheme: Theme, vResolution: struc
 }
 
 pub fn wndwAlive() bool {
+    _ = SDL3.SDL_GetRenderOutputSize(ren, &windowSize.x, &windowSize.y);
     return !inpt3.wndw3Close;
 }
 
 pub fn render() void {
-    const ren = renderer orelse return;
-
     _ = SDL3.SDL_SetRenderDrawColor(ren, accentTheme3.background.r, accentTheme3.background.g, accentTheme3.background.b, accentTheme3.background.a);
 
     _ = SDL3.SDL_RenderPresent(ren);
@@ -127,20 +129,15 @@ pub fn wndwKill() void {
         SDL_ttf.TTF_DestroyText(mastatexta);
         masterText = null;
     }
-    if (font) |f| {
-        SDL_ttf.TTF_CloseFont(f);
-        font = null;
-    }
+    SDL_ttf.TTF_CloseFont(font);
+
     if (textEngine) |engine| {
         SDL_ttf.TTF_DestroyRendererTextEngine(engine);
         textEngine = null;
     }
     SDL_ttf.TTF_Quit();
 
-    if (renderer) |ren| {
-        SDL3.SDL_DestroyRenderer(ren);
-        renderer = null;
-    }
+    SDL3.SDL_DestroyRenderer(ren);
 
     if (window) |wnd| {
         SDL3.SDL_DestroyWindow(wnd);
@@ -173,7 +170,7 @@ fn toFColor(color: Color) SDL3.SDL_FColor {
 
 pub fn drawChamferedRect(rect: rectangle3, corner: f32, color: Color) void {
     if (corner <= 0) std.debug.print("you should just use a normal rect.. but.. okay.. thanks..\n", .{});
-    const ren = renderer orelse return;
+
     const x = rect.x;
     const y = rect.y;
     const r = rect.x + rect.w;
@@ -202,7 +199,6 @@ pub fn drawChamferedRect(rect: rectangle3, corner: f32, color: Color) void {
 }
 
 pub fn drawHexRect(rect: rectangle3, color: Color) void {
-    const ren = renderer orelse return;
     const halfH = rect.h / 2;
     const FColor = toFColor(color);
     const vertices = [_]SDL3.SDL_Vertex{
@@ -223,13 +219,11 @@ pub fn drawHexRect(rect: rectangle3, color: Color) void {
 }
 
 pub fn drawRect(rect: rectangle3, color: Color) void {
-    const ren = renderer orelse return;
     _ = SDL3.SDL_SetRenderDrawColor(ren,color.r,color.g,color.b,color.a);
     _ = SDL3.SDL_RenderFillRect(ren, &rect);
 }
 
 pub fn drawRectGradient(rect:rectangle3, ColoTL: Color, ColoTR: Color, ColoBL: Color, ColoBR: Color) void {
-    const ren = renderer orelse return;
     const vertices = [_]SDL3.SDL_Vertex{
         .{ .position = .{ .x = rect.x, .y = rect.y }, .color = toFColor(ColoTL), .tex_coord = .{ .x = 0, .y = 0 } },// Top-left
         .{ .position = .{ .x = rect.x + rect.w, .y = rect.y }, .color = toFColor(ColoTR), .tex_coord = .{ .x = 0, .y = 0 } },// Top-right
@@ -244,7 +238,6 @@ pub fn drawRectGradient(rect:rectangle3, ColoTL: Color, ColoTR: Color, ColoBL: C
 }
 
 pub fn drawLine(start: vec2, end: vec2, thickness: f32, color: Color) void {
-    const ren = renderer orelse return;
     if (thickness <= 0) @panic("'really now. a line with no thickness?' WNDW3 @ drawLine : Thickness is 0");
     const half = thickness / 2;
     const dx = end.x - start.x;
@@ -269,19 +262,48 @@ pub fn drawLine(start: vec2, end: vec2, thickness: f32, color: Color) void {
     };
     _ = SDL3.SDL_RenderGeometry(ren, null, &vertices, vertices.len, &indices, indices.len);
 }
-pub fn drawText(x: f32, y: f32, text: []const u8, color: Color) void {
-    const textObj = masterText orelse return;
 
+// pub fn drawText(x: f32, y: f32, text: []const u8, color: Color) void {
+//     const textObj = masterText orelse return;
+//
+//     if (!SDL_ttf.TTF_SetTextString(textObj, text.ptr, text.len)) return;
+//     _ = SDL_ttf.TTF_SetTextColor(textObj, color.r, color.g, color.b, color.a);
+//
+//     _ = SDL_ttf.TTF_DrawRendererText(textObj, x, y);
+// }
+
+///Font cachinggggg :P
+var lastFontSize: f32 = 0;
+pub fn drawText(x: f32, y: f32, text: []const u8, color: Color) void {
+    const windowScale: vec2 = .{
+        .x = @as(f32, @floatFromInt(windowSize.x)) / @as(f32, @floatFromInt(vRes.x)),
+        .y = @as(f32, @floatFromInt(windowSize.y)) / @as(f32, @floatFromInt(vRes.y)),
+    };
+    //lets convert the two positions into... real ones
+    const pos1: vec2 = .{
+        .x = x * windowScale.x,
+        .y = y * windowScale.y
+    };
+    const fontScale = @min(windowScale.x, windowScale.y);
+    const realFontSize: f32 = @floor(@as(f32, @floatFromInt(confwndw3.font_size)) * fontScale);
+    if (realFontSize != lastFontSize) {
+        _ = SDL_ttf.TTF_SetFontSize(font, realFontSize);
+        lastFontSize = realFontSize;
+    }
+    //lets draw!
+    const textObj = masterText orelse return;
     if (!SDL_ttf.TTF_SetTextString(textObj, text.ptr, text.len)) return;
     _ = SDL_ttf.TTF_SetTextColor(textObj, color.r, color.g, color.b, color.a);
 
-    _ = SDL_ttf.TTF_DrawRendererText(textObj, x, y);
+    _ = SDL3.SDL_SetRenderLogicalPresentation(ren, 0, 0, SDL3.SDL_LOGICAL_PRESENTATION_DISABLED);
+    _ = SDL_ttf.TTF_DrawRendererText(textObj, pos1.x, pos1.y);
+    _ = SDL3.SDL_SetRenderLogicalPresentation(ren, vRes.x, vRes.y, SDL3.SDL_LOGICAL_PRESENTATION_STRETCH);
 }
+
  pub fn measureText(text: []const u8) vec2 {
-     const Font = font orelse return .{ .x = 0, .y = 0 };
      var xw: c_int = 0;
      var yh: c_int = 0;
-     if (!SDL_ttf.TTF_GetStringSize(Font, text.ptr, text.len, &xw, &yh)) return .{ .x =  0, .y = 0};
+     if (!SDL_ttf.TTF_GetStringSize(font, text.ptr, text.len, &xw, &yh)) return .{ .x =  0, .y = 0};
      return .{ .x =  @as(f32, @floatFromInt(xw)), .y = @as(f32, @floatFromInt(yh))};
 }
 
@@ -462,6 +484,7 @@ pub fn logView(logs: LogViewLogs, pos0: vec2, pos1: vec2, entries: usize, userec
     var currentEntry: usize = 0;
     if (userect) drawRect(.{ .x =  pos0.x, .y = pos0.y, .w = sectorX, .h = sectorY}, .{.r = 37, .g = 44, .b = 57, .a = 200});
     for (logs) |log| { // TODO: implement text wrapping eventually... someday.
+        if (log.message[0] == 0) continue;
         switch (log.severity) {
             .info => {
                 focusedcolor = accentTheme3.accentLight;
