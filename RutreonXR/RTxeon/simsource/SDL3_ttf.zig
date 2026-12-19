@@ -1811,7 +1811,7 @@ pub const struct_SDL_Surface = extern struct {
     pub const CreateSoftwareRenderer = __root.SDL_CreateSoftwareRenderer;
     pub const CreateTray = __root.SDL_CreateTray;
 };
-pub const SDL_Surface = struct_SDL_Surface;
+pub const SDL_Surface = SDL3.SDL_Surface;
 pub extern fn SDL_CreateSurface(width: c_int, height: c_int, format: SDL_PixelFormat) [*c]SDL_Surface;
 pub extern fn SDL_CreateSurfaceFrom(width: c_int, height: c_int, format: SDL_PixelFormat, pixels: ?*anyopaque, pitch: c_int) [*c]SDL_Surface;
 pub extern fn SDL_DestroySurface(surface: [*c]SDL_Surface) void;
