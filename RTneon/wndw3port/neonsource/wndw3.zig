@@ -23,6 +23,7 @@ pub const Theme = struct {
 
 var window: ?*SDL3.SDL_Window = null;
 var windowSize: cVec2 = undefined;
+var windowScale: vec2 = .{.x = 1, .y = 1}; // DO NOT LEAVE THIS 0.
 var vRes: cVec2 = undefined;
 var ren: *SDL3.SDL_Renderer = undefined;
 var textEngine: ?*SDL_ttf.TTF_TextEngine = null;
@@ -106,7 +107,7 @@ pub fn init(Allocator: std.mem.Allocator, AccentTheme: Theme, vResolution: cVec2
         .a = accentTheme3.textColor.a,
     };
     std.debug.print("RTsim: Window created! :3\n", .{});
-    if (!inpt3.init(Allocator)) {
+    if (!inpt3.init(window, Allocator)) {
         std.debug.print("RTsim: inpt3 INIT failed :(\n", .{});
     }
 }
@@ -118,6 +119,10 @@ pub fn wndwAlive() bool {
 pub fn render() void {
     updateTime();
     _ = SDL3.SDL_GetRenderOutputSize(ren, &windowSize.x, &windowSize.y);
+    windowScale = .{
+        .x = @as(f32, @floatFromInt(windowSize.x)) / @as(f32, @floatFromInt(vRes.x)),
+        .y = @as(f32, @floatFromInt(windowSize.y)) / @as(f32, @floatFromInt(vRes.y)),
+    };
     _ = SDL3.SDL_SetRenderDrawColor(ren, accentTheme3.background.r, accentTheme3.background.g, accentTheme3.background.b, accentTheme3.background.a);
 
     _ = SDL3.SDL_RenderPresent(ren);
@@ -293,10 +298,6 @@ pub fn drawLine(start: vec2, end: vec2, thickness: f32, color: Color) void {
 ///Font cachinggggg :P
 var lastFontSize: f32 = 0;
 pub fn drawText(x: f32, y: f32, text: []const u8, color: Color) void {
-    const windowScale: vec2 = .{
-        .x = @as(f32, @floatFromInt(windowSize.x)) / @as(f32, @floatFromInt(vRes.x)),
-        .y = @as(f32, @floatFromInt(windowSize.y)) / @as(f32, @floatFromInt(vRes.y)),
-    };
     //lets convert the two positions into... real ones
     const pos1: vec2 = .{
         .x = @round(x * windowScale.x),
@@ -322,7 +323,10 @@ pub fn drawText(x: f32, y: f32, text: []const u8, color: Color) void {
      var xw: c_int = 0;
      var yh: c_int = 0;
      if (!SDL_ttf.TTF_GetStringSize(font, text.ptr, text.len, &xw, &yh)) return .{ .x =  0, .y = 0};
-     return .{ .x =  @as(f32, @floatFromInt(xw)), .y = @as(f32, @floatFromInt(yh))};
+     return .{
+         .x =  @as(f32, @floatFromInt(xw)) / windowScale.x,
+         .y = @as(f32, @floatFromInt(yh)) / windowScale.y
+    };
 }
 
 //emulator specific calls below
