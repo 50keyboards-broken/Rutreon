@@ -33,10 +33,16 @@ pub fn main(init: std.process.Init) !void {
     try RSM_LINK_CHECK();
     window.init(allocator, GlobalTheme, .{ .x =  1920, .y = 1080});
     window.wndwName("Rutxeon: {s}", .{XEMPS_BOOT_TITLE});
+    var this: []const u8 = "null";
+    defer window.inpt3.toggleKeyboardInput(false);
+    window.inpt3.toggleKeyboardInput(true);
     defer window.wndwKill();
     while (window.wndwAlive()) {
         window.inpt3.procEvents();
-        window.drawText(500, 500, "meow", GlobalTheme.textColor);
+        if (window.inpt3.keyboardInput()) |text| {
+            this = text;
+        }
+        window.drawText(500, 500, this, GlobalTheme.textColor);
         window.render();
     }
 }
