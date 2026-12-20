@@ -128,9 +128,9 @@ pub fn main(init: std.process.Init) !void {
     }
 }
 
+var lastsecond: f64 = 0;
 fn EMinputHandle() !void {
     if (port_input_focus) return;
-//    var lastsecond: f64 = 0;
     if (window.inpt3.pressed(.z) & !simulatelockbool) {
         AIM(1);
         wndwPushLog("Z Stepped : {d}", .{CyclesSimulated}, .info);
@@ -186,12 +186,11 @@ fn EMinputHandle() !void {
         switch (simulationbool) {
             true => {AIM(runHz);},
             false => {
-                return;
-//                 const thissecond = rl.GetTime(); //this is ... an issue. we dont have this.. wndw3?? nope. TODO TODO TODO !!!
-//                 if (thissecond - lastsecond >= 1.0) {
-//                     AIM(1);
-//                     lastsecond = thissecond;
-//                }
+                const thissecond = window.getTime();
+                if (thissecond - lastsecond >= 1.0) {
+                    AIM(1);
+                    lastsecond = thissecond;
+               }
             }
         }
     }
@@ -1073,9 +1072,13 @@ fn STOP(core: *ThreadUnit) void{
     simulatelockbool = false;
 }
 fn wndwPushLog(comptime msg: []const u8, args: anytype, severity: window.LogLevel) void {
+    if (logStar >= logs.len) {
+        std.mem.copyForwards(window.LogEntry, logs[0..], logs[1..]);
+        logStar -= 1;
+    }
     const log = &logs[logStar];
     const written = std.fmt.bufPrint(&log.message,msg,args) catch unreachable;
     log.len = written.len;
     log.severity = severity;
-    logStar =  (logStar+1) % logs.len;
+    logStar += 1;
 }
