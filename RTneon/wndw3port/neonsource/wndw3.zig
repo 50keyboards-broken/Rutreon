@@ -290,15 +290,6 @@ pub fn drawLine(start: vec2, end: vec2, thickness: f32, color: Color) void {
     _ = SDL3.SDL_RenderGeometry(ren, null, &vertices, vertices.len, &indices, indices.len);
 }
 
-// pub fn drawText(x: f32, y: f32, text: []const u8, color: Color) void {
-//     const textObj = masterText orelse return;
-//
-//     if (!SDL_ttf.TTF_SetTextString(textObj, text.ptr, text.len)) return;
-//     _ = SDL_ttf.TTF_SetTextColor(textObj, color.r, color.g, color.b, color.a);
-//
-//     _ = SDL_ttf.TTF_DrawRendererText(textObj, x, y);
-// }
-
 ///Font cachinggggg :P
 var lastFontSize: f32 = 0;
 pub fn drawText(x: f32, y: f32, text: []const u8, color: Color) void {
