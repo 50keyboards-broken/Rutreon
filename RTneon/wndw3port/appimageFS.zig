@@ -12,4 +12,5 @@ pub fn ping(init: std.process.Init, allocator: std.mem.Allocator) !void {
     } else if (home) |path| {
         PATH = path;
     } else {@panic("I cant find a spot to put my data :( @appimageFS");}
+    _ = allocator;
 }
