@@ -1,21 +1,26 @@
 const std = @import("std");
 const SDL3 = @import("SDL3.zig");
 
-var alllocator: std.mem.Allocator = undefined;
+var allocator: std.mem.Allocator = undefined;
+var window: ?*SDL3.SDL_Window = null;
 var keys: [512]bool = @splat(false);
+var currentChar: ?[]const u8 = null;
+var charBuf: std.ArrayList(u8) = .empty;
 var prevKeys: [512]bool = @splat(false);
 
 //wndw3 stuff
 pub var wndw3Close: bool = false;
 
-pub fn init(Allocator: std.mem.Allocator) bool {
-    alllocator = Allocator;
+pub fn init(Window: ?*SDL3.SDL_Window, Allocator: std.mem.Allocator) bool {
+    allocator = Allocator;
+    window = Window;
     std.debug.print("inpt3: INIT\n", .{});
     return true;
 }
 // TODO: keyboard repeat handling
 pub fn procEvents() void {
     prevKeys = keys;
+    currentChar = null;
     var event: SDL3.SDL_Event = undefined;
 
     while (SDL3.SDL_PollEvent(&event)) {
@@ -28,6 +33,12 @@ pub fn procEvents() void {
             },
             SDL3.SDL_EVENT_QUIT => {
                 wndw3Close = true;
+            },
+            SDL3.SDL_EVENT_TEXT_INPUT => {
+                const input = std.mem.span(event.text.text);
+                charBuf.clearRetainingCapacity();
+                charBuf.appendSlice(allocator, input) catch return;
+                currentChar = charBuf.items;
             },
             else => {},
         }
@@ -49,6 +60,17 @@ pub fn released(cap: Scancode) bool {
     const index: usize = @intCast(@intFromEnum(cap));
     if (index >= keys.len) return false;
     return !keys[index] and prevKeys[index];
+}
+
+pub fn keyboardInput() ?[]const u8 {
+    return currentChar;
+}
+
+pub fn toggleKeyboardInput(toggle: bool) void {
+    switch (toggle) {
+        true => {_ = SDL3.SDL_StartTextInput(window);},
+        false => {_ = SDL3.SDL_StopTextInput(window);}
+    }
 }
 
 // scancode...s
