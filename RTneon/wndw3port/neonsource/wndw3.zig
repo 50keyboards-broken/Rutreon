@@ -112,11 +112,12 @@ pub fn init(Allocator: std.mem.Allocator, AccentTheme: Theme, vResolution: cVec2
 }
 
 pub fn wndwAlive() bool {
-    _ = SDL3.SDL_GetRenderOutputSize(ren, &windowSize.x, &windowSize.y);
     return !inpt3.wndw3Close;
 }
 
 pub fn render() void {
+    updateTime();
+    _ = SDL3.SDL_GetRenderOutputSize(ren, &windowSize.x, &windowSize.y);
     _ = SDL3.SDL_SetRenderDrawColor(ren, accentTheme3.background.r, accentTheme3.background.g, accentTheme3.background.b, accentTheme3.background.a);
 
     _ = SDL3.SDL_RenderPresent(ren);
@@ -151,6 +152,32 @@ pub fn wndwName(comptime fmt: []const u8, args: anytype) void {
     const name = std.fmt.allocPrintSentinel(allocator, fmt, args, 0) catch return;
     defer allocator.free(name);
     _ = SDL3.SDL_SetWindowTitle(dow, name.ptr);
+}
+
+var frameTime: f64 = 0;
+var deltaTime: f64 = 0;
+var lastFrameTime: u64 = 0;
+fn updateTime() void {
+    const now = SDL3.SDL_GetPerformanceCounter();
+    const frequency = SDL3.SDL_GetPerformanceFrequency();
+
+    if (lastFrameTime == 0) {
+        lastFrameTime = now;
+        return;
+    }
+
+    deltaTime = @as(f64, @floatFromInt(now - lastFrameTime)) / @as(f64, @floatFromInt(frequency));
+
+    lastFrameTime = now;
+    frameTime += deltaTime;
+}
+
+pub fn getTime() f64 {
+    return frameTime;
+}
+
+pub fn getDeltaTime() f64 {
+    return deltaTime;
 }
 
 //SDL specific tools
@@ -281,8 +308,8 @@ pub fn drawText(x: f32, y: f32, text: []const u8, color: Color) void {
     };
     //lets convert the two positions into... real ones
     const pos1: vec2 = .{
-        .x = x * windowScale.x,
-        .y = y * windowScale.y
+        .x = @round(x * windowScale.x),
+        .y = @round(y * windowScale.y)
     };
     const fontScale = @min(windowScale.x, windowScale.y);
     const realFontSize: f32 = @floor(@as(f32, @floatFromInt(confwndw3.font_size)) * fontScale);
@@ -290,7 +317,7 @@ pub fn drawText(x: f32, y: f32, text: []const u8, color: Color) void {
         _ = SDL_ttf.TTF_SetFontSize(font, realFontSize);
         lastFontSize = realFontSize;
     }
-
+    //lets draw!
     const textObj = masterText orelse return;
     if (!SDL_ttf.TTF_SetTextString(textObj, text.ptr, text.len)) return;
     _ = SDL_ttf.TTF_SetTextColor(textObj, color.r, color.g, color.b, color.a);
@@ -521,27 +548,3 @@ pub fn logView(logs: LogViewLogs, pos0: vec2, pos1: vec2, entries: usize, userec
         if (currentEntry == entries) break;
     }
 }
-
-//remove this..... when... everything is a bit more solid.
-// var frameCount: u32 = 0;
-// var fps: u32 = 0;
-// var fpsTimer: u64 = 0;
-//
-// pub fn updateFPS() void {
-//     const now = SDL3.SDL_GetPerformanceCounter();
-//
-//     if (fpsTimer == 0) fpsTimer = now;
-//
-//     frameCount += 1;
-//
-//     const elapsed = now - fpsTimer;
-//     const frequency = SDL3.SDL_GetPerformanceFrequency();
-//
-//     if (elapsed >= frequency) {
-//         fps = frameCount;
-//         frameCount = 0;
-//         fpsTimer = now;
-//
-//         std.debug.print("RTsim: FPS: {d}\n", .{fps});
-//     }
-// }
