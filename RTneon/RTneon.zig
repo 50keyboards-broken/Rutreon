@@ -470,7 +470,7 @@ fn EMGUIRMEM() void {
         if (bank2view + 16 < 768) bank2view += 16;
     }
     EMGUImemorytable(.{.x = 40, .y = 40, .w = 1200, .h = @floatFromInt(livescrnsizeh-530), .input = &RMEMbank1, .addr = bank1view, .col = 16, .row = 15});
-    EMGUImemorytable(.{.x = 40, .y = bank2y, .w = 1200, .h = @floatFromInt(livescrnsizeh-530), .input = &Storage, .addr = bank2view, .col = 16, .row = 15});
+    EMGUImemorytable(.{.x = 40, .y = bank2y, .w = 1200, .h = @floatFromInt(livescrnsizeh-530), .input = &RMEMbank2, .addr = bank2view, .col = 16, .row = 15});
 }
 fn EMGUIports() void {
 
@@ -685,7 +685,7 @@ fn BLOCKDEV1(IOobject: anytype, action: bool) !void {
     const BLOCK = dir.openFile(zd, IOobject, "ROOT/BLOCKDEVICE1/BLOCK.bin", .{.mode = .read_write}) catch |err| blk: {
         if (err == error.FileNotFound) {
             EMTOOLGUImessage("No BLOCK.bin Found: ", 0);
-            break :blk try dir.createFile(zd, IOobject, "ROOT/BLOCKDEVICE1/BLOCK.bin", .{});
+            break :blk try dir.createFile(zd, IOobject, "ROOT/BLOCKDEVICE1/BLOCK.bin", .{.read = true});
         }
         return err;
     };
