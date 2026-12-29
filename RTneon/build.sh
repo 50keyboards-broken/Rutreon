@@ -26,7 +26,7 @@ while [ "$#" -gt 0 ]; do
     shift
 done
 
-zig build-exe RTneon.zig -LAssets -lraylib -lc -O "$MODE"
+zig build-exe RTneon.zig Assets/libraylib.so.600 -lc -O "$MODE" -rpath '$ORIGIN/Assets'
 
 if [ "$RUN" -eq 1 ]; then
     ./RTneon
