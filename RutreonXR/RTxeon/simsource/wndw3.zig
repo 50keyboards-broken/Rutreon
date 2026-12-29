@@ -32,10 +32,14 @@ var allocator: std.mem.Allocator = undefined;
 var accentTheme3: Theme = undefined;
 
 var masterText: ?*SDL_ttf.TTF_Text = null;
-pub fn init(Allocator: std.mem.Allocator, AccentTheme: Theme, vResolution: cVec2) void {
+pub fn init(Allocator: std.mem.Allocator, AccentTheme: Theme, vResolution: cVec2, fs3: ?[]const u8) void {
     allocator = Allocator;
     accentTheme3 = AccentTheme;
     vRes = vResolution;
+    if (fs3) |fs| confwndw3.setFS(fs, allocator) catch {
+        std.debug.print("RTsim: confwndw3 setFS failed", .{});
+        return;
+    };
     std.debug.print("🥥\n", .{}); //the fucking thing wont work unless i print this. i dont know why. but the tf2 gods have a mark on me.
     //window shhhittt
     if (!SDL3.SDL_Init(SDL3.SDL_INIT_VIDEO)) {
@@ -148,6 +152,10 @@ pub fn wndwKill() void {
     if (window) |wnd| {
         SDL3.SDL_DestroyWindow(wnd);
         window = null;
+    }
+    if (confwndw3.fsInitialized) {
+        allocator.free(confwndw3.font_path);
+        allocator.free(confwndw3.icon_path);
     }
     SDL3.SDL_Quit();
 }
