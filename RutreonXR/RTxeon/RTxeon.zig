@@ -31,7 +31,7 @@ pub fn main(init: std.process.Init) !void {
     IOobject = init.io;
     CURRENT_DIR_STRING = try std.process.currentPathAlloc(IOobject, allocator);
     try RSM_LINK_CHECK();
-    window.init(allocator, GlobalTheme, .{ .x =  1920, .y = 1080});
+    window.init(allocator, GlobalTheme, .{ .x =  1920, .y = 1080}, null);
     window.wndwName("Rutxeon: {s}", .{XEMPS_BOOT_TITLE});
     var this: []const u8 = "null";
     defer window.inpt3.toggleKeyboardInput(false);
@@ -73,3 +73,4 @@ fn RSM_LINK_CHECK() !void {
         LINK_BIN.close(IOobject);
     }
 }
+
