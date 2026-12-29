@@ -1,6 +1,6 @@
 const std = @import("std");
 const window = @import("neonsource/wndw3.zig");
-//const appFS = @import("appimageFS.zig");
+const appFS = @import("appimageFS.zig");
 const print = std.debug.print;
 const dir = std.Io.Dir;
 const zd = dir.cwd();
@@ -97,7 +97,12 @@ var RunHzSteps = [_]usize{
 
 pub fn main(init: std.process.Init) !void {
     IOobject = init.io;
-    window.init(allocator, GlobalTheme, .{ .x =  1920, .y = 1080});
+    const imagefs: appFS.fs = try appFS.ping(init, allocator);
+    defer allocator.free(imagefs.dataPath);
+    var dataDir = try std.Io.Dir.openDirAbsolute(IOobject, imagefs.dataPath, .{});
+    defer dataDir.close(IOobject);
+    std.process.setCurrentDir(IOobject, dataDir) catch @panic("REEEEEEEEEEEE");
+    window.init(allocator, GlobalTheme, .{ .x =  1920, .y = 1080}, imagefs.app);
     EMsummonunit();
     try BLOCKDEV1(false);
     defer BLOCKDEV1(true) catch {};
