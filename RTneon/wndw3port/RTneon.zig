@@ -470,7 +470,7 @@ fn FindrunVXBOOT() !void {
         e: u12,
     };
     var VXBOOTED: [64]EMPACESTRUCTION = undefined;
-    var rootdir: std.Io.Dir  = std.Io.Dir.cwd().openDir(IOobject, "ROOT/", .{.iterate = true}) catch {wndwPushLog("PACE: READ ERR : {d}", .{CyclesSimulated}, .critical); return;};
+    var rootdir: std.Io.Dir  = std.Io.Dir.cwd().openDir(IOobject, "RSMlink/", .{.iterate = true}) catch {wndwPushLog("PACE: READ ERR : {d}", .{CyclesSimulated}, .critical); return;};
     defer rootdir.close(IOobject);
     var rootiterate = rootdir.iterate();
     var buf: [128]u8 = undefined;
@@ -478,10 +478,10 @@ fn FindrunVXBOOT() !void {
         if (dirContent.kind != .file) continue;
 
         if (std.mem.endsWith(u8, dirContent.name, ".VXBOOT")) {
-            const filepath = try std.fmt.bufPrint(&buf, "ROOT/{s}", .{dirContent.name});
+            const filepath = try std.fmt.bufPrint(&buf, "RSMlink/{s}", .{dirContent.name});
             var inputbuf: [1024]u8 = undefined;
             //printouts
-            print("Lets hope 'ROOT/{s}' is the right one! :3\n", .{dirContent.name});
+            print("Lets hope 'RSMlink/{s}' is the right one! :3\n", .{dirContent.name});
             const vxbootraw = try dir.readFile(zd, IOobject, filepath, &inputbuf);
             var readpoin: usize = 0;
             var writepoin: usize = 0;
@@ -521,8 +521,8 @@ fn FindrunVXBOOT() !void {
                 const l8b: u8 = @truncate(VXBOOTED[i].e);
                 switch (VXBOOTED[i].p) {
                     0b000000 => {
-                        wndwPushLog("PACE: 'ROOT/{s}' Booted :3", .{dirContent.name}, .info);
-                        print("PACE: 'ROOT/{s}' Booted :3\n", .{dirContent.name});
+                        wndwPushLog("PACE: 'RSMlink/{s}' Booted :3", .{dirContent.name}, .info);
+                        print("PACE: 'RSMlink/{s}' Booted :3\n", .{dirContent.name});
                         window.wndwName("RUTNEON: {s}", .{dirContent.name});
                         return;
                     },
@@ -532,7 +532,7 @@ fn FindrunVXBOOT() !void {
                     },
                     0b010001 => {EMthreads[selTU].UNITCONF = l8b;},
                     else => {
-                        wndwPushLog("PACE: 'ROOT/{s}' Booted???", .{dirContent.name}, .notice);
+                        wndwPushLog("PACE: 'RSMlink/{s}' Booted???", .{dirContent.name}, .notice);
                         wndwPushLog("PACE: NO VXBOOT ENTRY OR EXIT FOUND. VXBOOT EXITED.", .{}, .critical);
                         print("{s}\n",.{"Invalid or No VXBOOT Exit found. Treating as VXBOOT Exit."});
                         return;
@@ -563,7 +563,7 @@ const EMSTRUCTION = struct {
 };
 pub fn GetVRTX(VXID: u5) ![12]EMSTRUCTION {
     var buf: [64]u8 = undefined;
-    const VX48 = try std.fmt.bufPrint(&buf, "ROOT/BLOCKDEVICE0/{d}.VX48", .{VXID});
+    const VX48 = try std.fmt.bufPrint(&buf, "RSMlink/BLOCKDEVICE0/{d}.VX48", .{VXID});
     var rawvx48: [12]EMSTRUCTION = undefined;
     var inputbuffer: [208]u8 = undefined;
     var linebuffer: [16][]const u8 = undefined;
@@ -640,10 +640,10 @@ fn BYTECODERTYTE(bytes: [5]u8) [4]u10 {
     return TYTEfromBYTES;
 }
 fn BLOCKDEV1(action: bool) !void {
-    const BLOCK = dir.openFile(zd, IOobject, "ROOT/BLOCKDEVICE1/BLOCK.bin", .{.mode = .read_write}) catch |err| blk: {
+    const BLOCK = dir.openFile(zd, IOobject, "RSMlink/BLOCKDEVICE1/BLOCK.bin", .{.mode = .read_write}) catch |err| blk: {
         if (err == error.FileNotFound) {
             wndwPushLog("No BLOCK.bin Found, Creating one.", .{}, .info);
-            break :blk try dir.createFile(zd, IOobject, "ROOT/BLOCKDEVICE1/BLOCK.bin", .{.read = true});
+            break :blk try dir.createFile(zd, IOobject, "RSMlink/BLOCKDEVICE1/BLOCK.bin", .{.read = true});
         }
         return err;
     };
